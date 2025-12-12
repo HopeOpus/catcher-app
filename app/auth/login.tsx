@@ -1,10 +1,10 @@
 import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator } from 'react-native'
 import React, { useState, useEffect } from 'react'
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  withTiming, 
-  withSpring, 
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
   withDelay,
   withSequence,
   withRepeat,
@@ -16,6 +16,9 @@ import { useColorScheme } from '@/hooks/useColorScheme'
 import { useThemedColors } from '@/hooks/useThemedColors'
 import { router } from 'expo-router'
 import { useOAuth, useSignIn } from '@/services/auth-hooks'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+const HAS_LOGGED_IN_KEY = '@catcher/has_logged_in'
 
 interface LoginFormData {
   email: string
@@ -24,7 +27,7 @@ interface LoginFormData {
 
 const Login = () => {
   const colorScheme = useColorScheme()
-  
+
   const [formData, setFormData] = useState<LoginFormData>({
     email: '',
     password: ''
@@ -32,10 +35,24 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<Partial<LoginFormData>>({})
   const [authError, setAuthError] = useState<string | null>(null)
+  const [hasLoggedInBefore, setHasLoggedInBefore] = useState<boolean | null>(null)
 
   const { theme, colors } = useThemedColors()
   const { mutateAsync: signIn, isPending, error: signInError } = useSignIn()
   const { mutateAsync: performOAuthSignIn, isPending: isOAuthPending, error: oauthError } = useOAuth()
+
+  // Check if user has logged in before
+  useEffect(() => {
+    const checkLoginHistory = async () => {
+      try {
+        const hasLogged = await AsyncStorage.getItem(HAS_LOGGED_IN_KEY)
+        setHasLoggedInBefore(hasLogged === 'true')
+      } catch {
+        setHasLoggedInBefore(false)
+      }
+    }
+    checkLoginHistory()
+  }, [])
 
   const fadeIn = useSharedValue(0)
   const slideUp = useSharedValue(50)
@@ -114,6 +131,8 @@ const Login = () => {
       const payload = { ...formData, email: formData.email.trim().toLowerCase() }
       setAuthError(null)
       await signIn(payload)
+      // Mark that user has logged in
+      await AsyncStorage.setItem(HAS_LOGGED_IN_KEY, 'true')
       router.push('/(tabs)/home')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to sign in right now. Please try again.'
@@ -129,6 +148,8 @@ const Login = () => {
     try {
       setAuthError(null)
       await performOAuthSignIn()
+      // Mark that user has logged in
+      await AsyncStorage.setItem(HAS_LOGGED_IN_KEY, 'true')
       router.push('/(tabs)/home')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to continue with Google right now. Please try again.'
@@ -190,7 +211,7 @@ const Login = () => {
                 <Ionicons name="person-outline" color={colors.mutedForeground} size={40} />
               </View>
               <Text className="text-4xl font-bold text-foreground mb-2 tracking-tight">
-                Welcome Back
+                {hasLoggedInBefore ? 'Welcome Back' : 'Welcome'}
               </Text>
               <Text className="text-base text-muted-foreground text-center leading-6 px-2">
                 Secure your items & verify before you buy.
@@ -336,7 +357,10 @@ const Login = () => {
               </View>
 
               {/* Forgot Password */}
-              <TouchableOpacity className="items-center mt-2">
+              <TouchableOpacity
+                className="items-center mt-2"
+                onPress={() => router.push('/auth/forgot-password')}
+              >
                 <Text className="text-sm text-primary font-medium">
                   Forgot your password?
                 </Text>

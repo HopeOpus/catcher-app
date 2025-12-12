@@ -70,9 +70,10 @@ export const signUp = async ({ email, password, metadata={} }: { email: string, 
         }
     })
 
-    console.error(error);
-
-    if (error) return { error: { message: `An unknown error occurred, please try again` }}
+    if (error) {
+        console.error('SignUp error:', error);
+        return { error: { message: error.message || 'An unknown error occurred, please try again' }}
+    }
 
     return { message: 'Account created successfully.', status: 200, statusText: 'OK', data: data}
 }

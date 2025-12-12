@@ -7,8 +7,8 @@ import StackHeader from '@/components/header.stack';
 const CreateItemScreen = () => {
   const { theme } = useThemedColors();
   return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={['bottom']}>
-      <StackHeader title="Register Item" />
+    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={['bottom', 'top']}>
+      {/* <StackHeader title="Register Item" /> */}
       <RegisterItemWizard />
     </SafeAreaView>
   );

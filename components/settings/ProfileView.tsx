@@ -19,14 +19,21 @@ const ProfileView = () => {
   const [displayName, setDisplayName] = useState<string>('');
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
+  const [nin, setNin] = useState<string>('');
+  const [nextOfKinName, setNextOfKinName] = useState<string>('');
+  const [nextOfKinPhone, setNextOfKinPhone] = useState<string>('');
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
 
   useEffect(() => {
     const p = profileData?.data;
+    const metadata = user?.user_metadata as any;
     setDisplayName(p?.display_name || '');
     setAvatarUrl(p?.avatar_url || '');
-    setPhone((user?.user_metadata as any)?.phone || (user as any)?.phone || '');
-  }, [profileData?.data?.display_name, profileData?.data?.avatar_url, user?.user_metadata, user?.phone]);
+    setPhone(metadata?.phone || (user as any)?.phone || '');
+    setNin(p?.nin || metadata?.nin || '');
+    setNextOfKinName(p?.next_of_kin_name || metadata?.next_of_kin_name || '');
+    setNextOfKinPhone(p?.next_of_kin_phone || metadata?.next_of_kin_phone || '');
+  }, [profileData?.data, user?.user_metadata, user?.phone]);
 
   const pickAvatarFromGallery = async () => {
     try {
@@ -186,16 +193,30 @@ const ProfileView = () => {
             disabled={isSaving}
             onPress={async () => {
               try {
+                const metadata = user?.user_metadata as any;
                 const payload: any = {};
+
+                // Check profile table fields
                 if (displayName !== (profile?.display_name || '')) payload.display_name = displayName.trim();
                 if (avatarUrl !== (profile?.avatar_url || '')) payload.avatar_url = avatarUrl.trim();
-                const phoneChanged = phone !== ((user?.user_metadata as any)?.phone || (user as any)?.phone || '');
-                if (Object.keys(payload).length === 0) {
-                  if (!phoneChanged) {
-                    Alert.alert('Nothing to update', 'Your profile is already up to date.');
-                    return;
-                  }
+                if (nin !== (profile?.nin || '')) payload.nin = nin.trim();
+                if (nextOfKinName !== (profile?.next_of_kin_name || '')) payload.next_of_kin_name = nextOfKinName.trim();
+                if (nextOfKinPhone !== (profile?.next_of_kin_phone || '')) payload.next_of_kin_phone = nextOfKinPhone.replace(/[^0-9+]/g, '');
+
+                // Check auth metadata fields
+                const phoneChanged = phone !== (metadata?.phone || (user as any)?.phone || '');
+
+                if (Object.keys(payload).length === 0 && !phoneChanged) {
+                  Alert.alert('Nothing to update', 'Your profile is already up to date.');
+                  return;
                 }
+
+                // NIN validation if provided
+                if (payload.nin && payload.nin.length !== 11 && payload.nin.length !== 0) {
+                  Alert.alert('Invalid NIN', 'NIN must be exactly 11 digits');
+                  return;
+                }
+
                 // Perform updates
                 // 1) Update profile table if needed
                 if (Object.keys(payload).length > 0) {
@@ -207,6 +228,7 @@ const ProfileView = () => {
                     return;
                   }
                 }
+
                 // 2) Update phone in auth metadata if changed
                 if (phoneChanged) {
                   const { error } = await supabase.auth.updateUser({ data: { phone: phone.trim() } });
@@ -215,7 +237,8 @@ const ProfileView = () => {
                     return;
                   }
                 }
-                Alert.alert('Profile updated');
+
+                Alert.alert('Profile updated', 'Your changes have been saved successfully.');
               } catch (e: any) {
                 Alert.alert('Update failed', e?.message || 'Please try again');
               }
@@ -247,6 +270,91 @@ const ProfileView = () => {
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
                 autoCapitalize="none"
+              />
+            </View>
+          </View>
+
+          {/* NIN Field */}
+          <View className="mb-4">
+            <View className="flex-row items-center mb-2">
+              <Ionicons name="card-outline" size={16} color={colors.mutedForeground} />
+              <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
+                NIN (National ID)
+              </Text>
+              <View className="ml-2 px-2 py-0.5 rounded-full bg-muted/50">
+                <Text className="text-[9px] text-muted-foreground">Optional</Text>
+              </View>
+            </View>
+            <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10 flex-row items-center">
+              <TextInput
+                className="flex-1 text-[15px] text-foreground"
+                placeholder="Enter your 11-digit NIN"
+                placeholderTextColor={colors.mutedForeground}
+                value={nin}
+                onChangeText={(text) => setNin(text.replace(/\D/g, '').slice(0, 11))}
+                keyboardType="number-pad"
+                maxLength={11}
+              />
+              {nin.length > 0 && (
+                <Text className={`text-xs ${nin.length === 11 ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                  {nin.length}/11
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+
+        {/* Next of Kin Section */}
+        <View className="mb-6">
+          <View className="flex-row items-center mb-4">
+            <Ionicons name="people-outline" size={18} color={colors.primary} />
+            <Text className="text-lg font-semibold text-foreground ml-2">
+              Next of Kin
+            </Text>
+            <View className="ml-2 px-2 py-0.5 rounded-full bg-muted/50">
+              <Text className="text-[9px] text-muted-foreground">Optional</Text>
+            </View>
+          </View>
+          <Text className="text-xs text-muted-foreground mb-4">
+            Emergency contact for account recovery and verification
+          </Text>
+
+          {/* Next of Kin Name */}
+          <View className="mb-4">
+            <View className="flex-row items-center mb-2">
+              <Ionicons name="person-outline" size={16} color={colors.mutedForeground} />
+              <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
+                Next of Kin Name
+              </Text>
+            </View>
+            <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10">
+              <TextInput
+                className="text-[15px] text-foreground"
+                placeholder="Full name of next of kin"
+                placeholderTextColor={colors.mutedForeground}
+                value={nextOfKinName}
+                onChangeText={setNextOfKinName}
+                autoCapitalize="words"
+              />
+            </View>
+          </View>
+
+          {/* Next of Kin Phone */}
+          <View className="mb-4">
+            <View className="flex-row items-center mb-2">
+              <Ionicons name="call-outline" size={16} color={colors.mutedForeground} />
+              <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
+                Next of Kin Phone
+              </Text>
+            </View>
+            <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10">
+              <TextInput
+                className="text-[15px] text-foreground"
+                placeholder="Phone number"
+                placeholderTextColor={colors.mutedForeground}
+                value={nextOfKinPhone}
+                onChangeText={(text) => setNextOfKinPhone(text.replace(/[^0-9+\-\s]/g, ''))}
+                keyboardType="phone-pad"
               />
             </View>
           </View>

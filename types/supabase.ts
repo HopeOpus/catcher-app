@@ -97,6 +97,7 @@ export type Database = {
           amount: number
           channel: string | null
           created_at: string
+          credited: boolean | null
           paid_at: string | null
           reference: string
           status: string
@@ -106,6 +107,7 @@ export type Database = {
           amount: number
           channel?: string | null
           created_at?: string
+          credited?: boolean | null
           paid_at?: string | null
           reference: string
           status: string
@@ -115,6 +117,7 @@ export type Database = {
           amount?: number
           channel?: string | null
           created_at?: string
+          credited?: boolean | null
           paid_at?: string | null
           reference?: string
           status?: string
@@ -128,6 +131,9 @@ export type Database = {
           created_at: string
           display_name: string | null
           id: string
+          nin: string | null
+          next_of_kin_name: string | null
+          next_of_kin_phone: string | null
           updated_at: string
           user_id: string
         }
@@ -136,6 +142,9 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id?: string
+          nin?: string | null
+          next_of_kin_name?: string | null
+          next_of_kin_phone?: string | null
           updated_at?: string
           user_id: string
         }
@@ -144,6 +153,9 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id?: string
+          nin?: string | null
+          next_of_kin_name?: string | null
+          next_of_kin_phone?: string | null
           updated_at?: string
           user_id?: string
         }

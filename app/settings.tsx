@@ -94,14 +94,6 @@ const SettingsScreen = () => {
             description="View your account information"
             onPress={() => setActiveSection('profile')}
           />
-          <MenuItem
-            icon="notifications-outline"
-            label="Notifications"
-            description="Manage notification preferences"
-            onPress={() => {
-              // TODO: Navigate to notifications settings
-            }}
-          />
         </View>
 
         {/* App Information */}
@@ -123,9 +115,7 @@ const SettingsScreen = () => {
             icon="help-circle-outline"
             label="Help & Support"
             description="Get assistance and FAQs"
-            onPress={() => {
-              // TODO: Navigate to help center
-            }}
+            onPress={() => router.push('/help-support')}
           />
         </View>
 

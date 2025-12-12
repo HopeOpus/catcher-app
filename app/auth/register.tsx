@@ -23,6 +23,9 @@ interface RegisterFormData {
   email: string
   password: string
   confirmPassword: string
+  nin: string
+  nextOfKinName: string
+  nextOfKinPhone: string
 }
 
 const Register = () => {
@@ -32,8 +35,12 @@ const Register = () => {
     displayName: '',
     email: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    nin: '',
+    nextOfKinName: '',
+    nextOfKinPhone: ''
   })
+  const [step, setStep] = useState<1 | 2>(1) // Step 1: Basic info, Step 2: Additional info
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [errors, setErrors] = useState<Partial<RegisterFormData>>({})
@@ -87,7 +94,7 @@ const Register = () => {
     }
   }
 
-  const validateForm = (): boolean => {
+  const validateStep1 = (): boolean => {
     const newErrors: Partial<RegisterFormData> = {}
 
     if (!formData.displayName.trim()) {
@@ -118,6 +125,42 @@ const Register = () => {
     return Object.keys(newErrors).length === 0
   }
 
+  const validateStep2 = (): boolean => {
+    const newErrors: Partial<RegisterFormData> = {}
+
+    // NIN validation - must be exactly 11 digits if provided
+    if (formData.nin.trim()) {
+      const ninDigits = formData.nin.replace(/\D/g, '')
+      if (ninDigits.length !== 11) {
+        newErrors.nin = 'NIN must be exactly 11 digits'
+      }
+    }
+
+    // Next of Kin phone validation if provided
+    if (formData.nextOfKinPhone.trim()) {
+      const phoneDigits = formData.nextOfKinPhone.replace(/\D/g, '')
+      if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+        newErrors.nextOfKinPhone = 'Please enter a valid phone number'
+      }
+    }
+
+    setErrors(newErrors)
+    return Object.keys(newErrors).length === 0
+  }
+
+  const handleNextStep = () => {
+    if (!validateStep1()) {
+      triggerShake()
+      return
+    }
+    setStep(2)
+  }
+
+  const handlePreviousStep = () => {
+    setStep(1)
+    setErrors({})
+  }
+
   const triggerShake = () => {
     shake.value = 0
     shake.value = withSequence(
@@ -130,7 +173,7 @@ const Register = () => {
   }
 
   const handleRegister = async () => {
-    if (!validateForm()) {
+    if (!validateStep2()) {
       triggerShake()
       return
     }
@@ -138,13 +181,21 @@ const Register = () => {
       const payload = {
         displayName: formData.displayName.trim(),
         email: formData.email.trim().toLowerCase(),
-        password: formData.password
+        password: formData.password,
+        nin: formData.nin.replace(/\D/g, ''), // Store only digits
+        nextOfKinName: formData.nextOfKinName.trim(),
+        nextOfKinPhone: formData.nextOfKinPhone.replace(/\D/g, ''), // Store only digits
       }
       setAuthError(null)
       const response = await signUp({
         email: payload.email,
         password: payload.password,
-        metadata: { display_name: payload.displayName }
+        metadata: {
+          display_name: payload.displayName,
+          nin: payload.nin,
+          next_of_kin_name: payload.nextOfKinName,
+          next_of_kin_phone: payload.nextOfKinPhone,
+        }
       })
 
       if ((response as any)?.error) {
@@ -179,9 +230,6 @@ const Register = () => {
     }
   }
 
-  const inputAnimatedStyle = (hasError: boolean) => useAnimatedStyle(() => ({
-    borderWidth: withTiming(hasError ? 2 : 1, { duration: 200 })
-  }))
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }))
   const spinnerStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spinner.value}deg` }] }))
 
@@ -221,227 +269,393 @@ const Register = () => {
             >
             {/* Logo Section */}
             <Animated.View style={[logoStyle]} className="items-center mb-8">
-              <View className="w-20 h-20 rounded-full  justify-center items-center mb-6 shadow-xl border border-border/60">
-                <Ionicons name="person-add-outline" color={colors.mutedForeground} size={40} />
+              <View className="w-20 h-20 rounded-full justify-center items-center mb-6 shadow-xl border border-border/60">
+                <Ionicons name={step === 1 ? "person-add-outline" : "shield-checkmark-outline"} color={colors.mutedForeground} size={40} />
               </View>
               <Text className="text-4xl font-bold text-foreground mb-2 tracking-tight">
-                Create Account
+                {step === 1 ? 'Create Account' : 'Additional Info'}
               </Text>
               <Text className="text-base text-muted-foreground text-center leading-6 px-2">
-                Build a trusted record. Deter theft. Verify before trading.
+                {step === 1
+                  ? 'Build a trusted record. Deter theft. Verify before trading.'
+                  : 'Help us secure your account with additional details.'}
               </Text>
+
+              {/* Step Indicator */}
+              <View className="flex-row items-center mt-4 gap-2">
+                <View className={`w-8 h-1 rounded-full ${step === 1 ? 'bg-primary' : 'bg-muted'}`} />
+                <View className={`w-8 h-1 rounded-full ${step === 2 ? 'bg-primary' : 'bg-muted'}`} />
+              </View>
             </Animated.View>
 
             {/* Form Section */}
             <Animated.View style={formStyle}>
-              {/* Display Name Input */}
-              <View className="mb-4">
-                <Text className="text-sm font-semibold text-foreground mb-2">
-                  Display Name
-                </Text>
-                <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.displayName)]}
-                  className={` rounded-xl flex-row items-center px-4 py-2.5 border ${
-                    errors.displayName ? 'border-destructive/60' : 'border-border'
-                  }`}
-                >
-                  <Ionicons name="person-outline" size={20} color={colors.mutedForeground} />
-                  <TextInput
-                    value={formData.displayName}
-                    onChangeText={(text) => handleInputChange('displayName', text)}
-                    placeholder="Enter your display name"
-                    placeholderTextColor={colors.mutedForeground}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    className="flex-1 text-base text-foreground ml-3"
-                  />
-                </Animated.View>
-                {errors.displayName && (
-                  <Text className="text-xs text-destructive/60 mt-1 ml-1">
-                    {errors.displayName}
-                  </Text>
-                )}
-              </View>
+              {step === 1 ? (
+                <>
+                  {/* Display Name Input */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Display Name
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.displayName ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="person-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.displayName}
+                        onChangeText={(text) => handleInputChange('displayName', text)}
+                        placeholder="Enter your display name"
+                        placeholderTextColor={colors.mutedForeground}
+                        autoCapitalize="words"
+                        autoCorrect={false}
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                    </View>
+                    {errors.displayName && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.displayName}
+                      </Text>
+                    )}
+                  </View>
 
-              {/* Email Input */}
-              <View className="mb-4">
-                <Text className="text-sm font-semibold text-foreground mb-2">
-                  Email
-                </Text>
-                <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.email)]}
-                  className={` rounded-xl flex-row items-center px-4 py-2.5 border ${
-                    errors.email ? 'border-destructive/60' : 'border-border'
-                  }`}
-                >
-                  <Ionicons name="mail-outline" size={20} color={colors.mutedForeground} />
-                  <TextInput
-                    value={formData.email}
-                    onChangeText={(text) => handleInputChange('email', text)}
-                    placeholder="Enter your email"
-                    placeholderTextColor={colors.mutedForeground}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    className="flex-1 text-base text-foreground ml-3"
-                  />
-                </Animated.View>
-                {errors.email && (
-                  <Text className="text-xs text-destructive/60 mt-1 ml-1">
-                    {errors.email}
-                  </Text>
-                )}
-              </View>
+                  {/* Email Input */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Email
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.email ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="mail-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.email}
+                        onChangeText={(text) => handleInputChange('email', text)}
+                        placeholder="Enter your email"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                    </View>
+                    {errors.email && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.email}
+                      </Text>
+                    )}
+                  </View>
 
-              {/* Password Input */}
-              <View className="mb-4">
-                <Text className="text-sm font-semibold text-foreground mb-2">
-                  Password
-                </Text>
-                <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.password)]}
-                  className={` rounded-xl flex-row items-center px-4 py-2.5 border ${
-                    errors.password ? 'border-destructive/60' : 'border-border'
-                  }`}
-                >
-                  <Ionicons name="lock-closed-outline" size={20} color={colors.mutedForeground} />
-                  <TextInput
-                    value={formData.password}
-                    onChangeText={(text) => handleInputChange('password', text)}
-                    placeholder="Create a password"
-                    placeholderTextColor={colors.mutedForeground}
-                    secureTextEntry={!showPassword}
-                    className="flex-1 text-base text-foreground ml-3"
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowPassword(!showPassword)}
-                    className="p-1"
-                  >
-                    <Ionicons 
-                      name={showPassword ? "eye-off-outline" : "eye-outline"} 
-                      size={20} 
-                      color={colors.mutedForeground}
-                    />
-                  </TouchableOpacity>
-                </Animated.View>
-                {errors.password && (
-                  <Text className="text-xs text-destructive/60 mt-1 ml-1">
-                    {errors.password}
-                  </Text>
-                )}
-              </View>
+                  {/* Password Input */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Password
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.password ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="lock-closed-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.password}
+                        onChangeText={(text) => handleInputChange('password', text)}
+                        placeholder="Create a password"
+                        placeholderTextColor={colors.mutedForeground}
+                        secureTextEntry={!showPassword}
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                      <TouchableOpacity
+                        onPress={() => setShowPassword(!showPassword)}
+                        className="p-1"
+                      >
+                        <Ionicons
+                          name={showPassword ? "eye-off-outline" : "eye-outline"}
+                          size={20}
+                          color={colors.mutedForeground}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    {errors.password && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.password}
+                      </Text>
+                    )}
+                  </View>
 
-              {/* Confirm Password Input */}
-              <View className="mb-4">
-                <Text className="text-sm font-semibold text-foreground mb-2">
-                  Confirm Password
-                </Text>
-                <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.confirmPassword)]}
-                  className={` rounded-xl flex-row items-center px-4 py-2.5 border ${
-                    errors.confirmPassword ? 'border-destructive/60' : 'border-border'
-                  }`}
-                >
-                  <Ionicons name="lock-closed-outline" size={20} color={colors.mutedForeground} />
-                  <TextInput
-                    value={formData.confirmPassword}
-                    onChangeText={(text) => handleInputChange('confirmPassword', text)}
-                    placeholder="Confirm your password"
-                    placeholderTextColor={colors.mutedForeground}
-                    secureTextEntry={!showConfirmPassword}
-                    className="flex-1 text-base text-foreground ml-3"
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="p-1"
-                  >
-                    <Ionicons 
-                      name={showConfirmPassword ? "eye-off-outline" : "eye-outline"} 
-                      size={20} 
-                      color={colors.mutedForeground}
-                    />
-                  </TouchableOpacity>
-                </Animated.View>
-                {errors.confirmPassword && (
-                  <Text className="text-xs text-destructive/60 mt-1 ml-1">
-                    {errors.confirmPassword}
-                  </Text>
-                )}
-              </View>
+                  {/* Confirm Password Input */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Confirm Password
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.confirmPassword ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="lock-closed-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.confirmPassword}
+                        onChangeText={(text) => handleInputChange('confirmPassword', text)}
+                        placeholder="Confirm your password"
+                        placeholderTextColor={colors.mutedForeground}
+                        secureTextEntry={!showConfirmPassword}
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                      <TouchableOpacity
+                        onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="p-1"
+                      >
+                        <Ionicons
+                          name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                          size={20}
+                          color={colors.mutedForeground}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    {errors.confirmPassword && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.confirmPassword}
+                      </Text>
+                    )}
+                  </View>
 
-              {authError && (
-                <View className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3">
-                  <Text className="text-xs text-destructive font-medium">{authError}</Text>
-                </View>
-              )}
-
-              {successMessage && (
-                <View className="mb-4 rounded-xl border border-emerald-300/40 bg-emerald-500/10 px-4 py-3">
-                  <Text className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">{successMessage}</Text>
-                </View>
-              )}
-
-              {/* Register Button */}
-              <TouchableOpacity
-                onPress={handleRegister}
-                disabled={isPending || isOAuthPending}
-                className={`bg-primary rounded-xl h-14 justify-center items-center flex-row shadow-lg ${
-                  (isPending || isOAuthPending) ? 'opacity-70' : 'opacity-100'
-                }`}
-                accessibilityRole="button"
-                accessibilityLabel="Create your account"
-              >
-                {(isPending || isOAuthPending) && (
-                  <Animated.View className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full mr-3" style={spinnerStyle} />
-                )}
-                <Text className="text-base font-semibold text-primary-foreground">
-                  {isPending || isOAuthPending ? 'Creating Account...' : 'Create Account'}
-                </Text>
-              </TouchableOpacity>
-
-              {/* OR Divider */}
-              <View className="flex-row items-center my-6" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
-                <View className="flex-1 h-px bg-border" />
-                <Text className="px-4 text-sm text-muted-foreground">or continue with</Text>
-                <View className="flex-1 h-px bg-border" />
-              </View>
-
-              {/* Social Login Buttons */}
-        <View className="flex-row justify-center gap-x-4 mb-4">
-                {/* Google */}
-                <TouchableOpacity
-                  onPress={handleSocialRegister}
-                  disabled={isOAuthPending}
-                  className={`w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm ${isOAuthPending ? 'opacity-60' : ''}`}
-                  accessibilityLabel="Sign up with Google"
-                >
-                  {isOAuthPending ? (
-                    <ActivityIndicator size="small" color={colorScheme === 'dark' ? '#ffffff' : '#222222'} />
-                  ) : (
-                    <Ionicons name="logo-google" size={24} color="#4285F4" />
+                  {authError && (
+                    <View className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3">
+                      <Text className="text-xs text-destructive font-medium">{authError}</Text>
+                    </View>
                   )}
-                </TouchableOpacity>
 
-                {/* GitHub */}
-                <TouchableOpacity
-                  onPress={() => console.log('GitHub signup coming soon')}
-                  disabled={isOAuthPending}
-                  className="w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm"
-                  accessibilityLabel="Sign up with GitHub"
-                >
-                  <Ionicons name="logo-github" size={24} color={colorScheme === 'dark' ? '#FFFFFF' : '#24292e'} />
-                </TouchableOpacity>
+                  {/* Next Step Button */}
+                  <TouchableOpacity
+                    onPress={handleNextStep}
+                    className="bg-primary rounded-xl h-14 justify-center items-center flex-row shadow-lg"
+                    accessibilityRole="button"
+                    accessibilityLabel="Continue to next step"
+                  >
+                    <Text className="text-base font-semibold text-primary-foreground">
+                      Continue
+                    </Text>
+                    <Ionicons name="arrow-forward" size={20} color="white" style={{ marginLeft: 8 }} />
+                  </TouchableOpacity>
 
-                {/* Twitter/X */}
-                <TouchableOpacity
-                  onPress={() => console.log('Twitter signup coming soon')}
-                  disabled={isOAuthPending}
-                  className="w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm"
-                  accessibilityLabel="Sign up with Twitter"
-                >
-                  <Ionicons name="logo-twitter" size={24} color="#1DA1F2" />
-                </TouchableOpacity>
-              </View>
+                  {/* OR Divider */}
+                  <View className="flex-row items-center my-6" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
+                    <View className="flex-1 h-px bg-border" />
+                    <Text className="px-4 text-sm text-muted-foreground">or continue with</Text>
+                    <View className="flex-1 h-px bg-border" />
+                  </View>
+
+                  {/* Social Login Buttons */}
+                  <View className="flex-row justify-center gap-x-4 mb-4">
+                    {/* Google */}
+                    <TouchableOpacity
+                      onPress={handleSocialRegister}
+                      disabled={isOAuthPending}
+                      className={`w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm ${isOAuthPending ? 'opacity-60' : ''}`}
+                      accessibilityLabel="Sign up with Google"
+                    >
+                      {isOAuthPending ? (
+                        <ActivityIndicator size="small" color={colorScheme === 'dark' ? '#ffffff' : '#222222'} />
+                      ) : (
+                        <Ionicons name="logo-google" size={24} color="#4285F4" />
+                      )}
+                    </TouchableOpacity>
+
+                    {/* GitHub */}
+                    <TouchableOpacity
+                      onPress={() => console.log('GitHub signup coming soon')}
+                      disabled={isOAuthPending}
+                      className="w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm"
+                      accessibilityLabel="Sign up with GitHub"
+                    >
+                      <Ionicons name="logo-github" size={24} color={colorScheme === 'dark' ? '#FFFFFF' : '#24292e'} />
+                    </TouchableOpacity>
+
+                    {/* Twitter/X */}
+                    <TouchableOpacity
+                      onPress={() => console.log('Twitter signup coming soon')}
+                      disabled={isOAuthPending}
+                      className="w-14 h-14 bg-card border border-border rounded-xl justify-center items-center shadow-sm"
+                      accessibilityLabel="Sign up with Twitter"
+                    >
+                      <Ionicons name="logo-twitter" size={24} color="#1DA1F2" />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <>
+                  {/* Step 2: NIN and Next of Kin */}
+
+                  {/* NIN Input */}
+                  <View className="mb-4">
+                    <View className="flex-row items-center mb-2">
+                      <Text className="text-sm font-semibold text-foreground">
+                        NIN (National Identification Number)
+                      </Text>
+                      <View className="ml-2 px-2 py-0.5 rounded-full bg-muted/50">
+                        <Text className="text-[10px] text-muted-foreground">Optional</Text>
+                      </View>
+                    </View>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.nin ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="card-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.nin}
+                        onChangeText={(text) => handleInputChange('nin', text.replace(/\D/g, '').slice(0, 11))}
+                        placeholder="Enter your 11-digit NIN"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="number-pad"
+                        maxLength={11}
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                      {formData.nin.length > 0 && (
+                        <Text className={`text-xs ${formData.nin.length === 11 ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                          {formData.nin.length}/11
+                        </Text>
+                      )}
+                    </View>
+                    {errors.nin && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.nin}
+                      </Text>
+                    )}
+                  </View>
+
+                  {/* Next of Kin Section Header */}
+                  <View className="mb-4 mt-2">
+                    <View className="flex-row items-center mb-1">
+                      <Ionicons name="people-outline" size={18} color={colors.primary} />
+                      <Text className="text-sm font-semibold text-foreground ml-2">
+                        Next of Kin Information
+                      </Text>
+                      <View className="ml-2 px-2 py-0.5 rounded-full bg-muted/50">
+                        <Text className="text-[10px] text-muted-foreground">Optional</Text>
+                      </View>
+                    </View>
+                    <Text className="text-xs text-muted-foreground">
+                      Emergency contact for account recovery
+                    </Text>
+                  </View>
+
+                  {/* Next of Kin Name */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Next of Kin Name
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.nextOfKinName ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="person-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.nextOfKinName}
+                        onChangeText={(text) => handleInputChange('nextOfKinName', text)}
+                        placeholder="Full name of next of kin"
+                        placeholderTextColor={colors.mutedForeground}
+                        autoCapitalize="words"
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                    </View>
+                    {errors.nextOfKinName && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.nextOfKinName}
+                      </Text>
+                    )}
+                  </View>
+
+                  {/* Next of Kin Phone */}
+                  <View className="mb-4">
+                    <Text className="text-sm font-semibold text-foreground mb-2">
+                      Next of Kin Phone Number
+                    </Text>
+                    <View
+                      className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
+                        errors.nextOfKinPhone ? 'border-destructive/60 border-2' : 'border-border'
+                      }`}
+                    >
+                      <Ionicons name="call-outline" size={20} color={colors.mutedForeground} />
+                      <TextInput
+                        value={formData.nextOfKinPhone}
+                        onChangeText={(text) => handleInputChange('nextOfKinPhone', text.replace(/[^0-9+\-\s]/g, ''))}
+                        placeholder="Phone number"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="phone-pad"
+                        className="flex-1 text-base text-foreground ml-3"
+                      />
+                    </View>
+                    {errors.nextOfKinPhone && (
+                      <Text className="text-xs text-destructive/60 mt-1 ml-1">
+                        {errors.nextOfKinPhone}
+                      </Text>
+                    )}
+                  </View>
+
+                  {authError && (
+                    <View className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3">
+                      <Text className="text-xs text-destructive font-medium">{authError}</Text>
+                    </View>
+                  )}
+
+                  {successMessage && (
+                    <View className="mb-4 rounded-xl border border-emerald-300/40 bg-emerald-500/10 px-4 py-3">
+                      <Text className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">{successMessage}</Text>
+                    </View>
+                  )}
+
+                  {/* Action Buttons */}
+                  <View className="flex-row gap-3">
+                    {/* Back Button */}
+                    <TouchableOpacity
+                      onPress={handlePreviousStep}
+                      className="flex-1 rounded-xl h-14 justify-center items-center flex-row border border-border"
+                      accessibilityRole="button"
+                      accessibilityLabel="Go back"
+                    >
+                      <Ionicons name="arrow-back" size={20} color={colors.foreground} style={{ marginRight: 8 }} />
+                      <Text className="text-base font-semibold text-foreground">
+                        Back
+                      </Text>
+                    </TouchableOpacity>
+
+                    {/* Register Button */}
+                    <TouchableOpacity
+                      onPress={handleRegister}
+                      disabled={isPending || isOAuthPending}
+                      className={`flex-1 bg-primary rounded-xl h-14 justify-center items-center flex-row shadow-lg ${
+                        (isPending || isOAuthPending) ? 'opacity-70' : 'opacity-100'
+                      }`}
+                      accessibilityRole="button"
+                      accessibilityLabel="Create your account"
+                    >
+                      {(isPending || isOAuthPending) && (
+                        <Animated.View className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full mr-3" style={spinnerStyle} />
+                      )}
+                      <Text className="text-base font-semibold text-primary-foreground">
+                        {isPending || isOAuthPending ? 'Creating...' : 'Create Account'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Skip Option */}
+                  <TouchableOpacity
+                    onPress={handleRegister}
+                    disabled={isPending || isOAuthPending}
+                    className="mt-4 items-center"
+                  >
+                    <Text className="text-sm text-muted-foreground">
+                      Skip for now
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </Animated.View>
 
             {/* Sign In Link */}
