@@ -50,6 +50,8 @@ import {
   useVerifyPayment,
   useGetCredits,
   useGetPaymentConfig,
+  useGetUserProfile,
+  useGetCurrentUser,
 } from '@/services/api-hooks';
 import { Tables } from '@/types/supabase';
 import { PaystackSheet } from '@/components/payments/PaystackSheet';
@@ -750,6 +752,8 @@ const RegisterItemWizard: React.FC = () => {
   const { mutate: checkPayment, isPending: isVerifyPay } = useVerifyPayment();
   const { data: credits, refetch: refetchCredits } = useGetCredits();
   const { data: payConfig } = useGetPaymentConfig();
+  const { data: profileData } = useGetUserProfile();
+  const { data: currentUserData } = useGetCurrentUser();
 
   const FEE_NGN = payConfig?.data?.fee_ngn ?? 5000;
   const FEE_KOBO = payConfig?.data?.fee_kobo ?? FEE_NGN * 100;
@@ -768,6 +772,37 @@ const RegisterItemWizard: React.FC = () => {
 
   const formValues = (useWatch({ control }) as FormValues) ?? defaultValues;
   const { name, serial, category, status } = formValues;
+
+  // Prefill owner info from profile/user on mount
+  const prefillAppliedRef = useRef(false);
+  useEffect(() => {
+    if (prefillAppliedRef.current) return;
+
+    const profile = profileData?.data;
+    const user = currentUserData?.data?.user;
+
+    if (profile || user) {
+      // Only prefill if fields are empty (don't overwrite user input)
+      const currentValues = getValues();
+
+      // Prefill owner name from profile display_name
+      if (!currentValues.owner && profile?.display_name) {
+        setValue('owner', profile.display_name, { shouldDirty: false });
+      }
+
+      // Prefill email from auth user
+      if (!currentValues.email && user?.email) {
+        setValue('email', user.email, { shouldDirty: false });
+      }
+
+      // Prefill phone from next_of_kin_phone (as a fallback contact)
+      if (!currentValues.phone && profile?.next_of_kin_phone) {
+        setValue('phone', profile.next_of_kin_phone, { shouldDirty: false });
+      }
+
+      prefillAppliedRef.current = true;
+    }
+  }, [profileData, currentUserData, setValue, getValues]);
 
   // Validation per step
   const nextEnabled = useMemo(() => {
@@ -976,6 +1011,7 @@ const RegisterItemWizard: React.FC = () => {
             setPaidRefFromStorage(null);
             setPaymentVerified(false);
             setRegistrationInProgress(false);
+            prefillAppliedRef.current = false; // Allow prefill again for next registration
 
             queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCredits] });
             queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
