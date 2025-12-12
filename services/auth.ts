@@ -129,9 +129,8 @@ export async function resendOtp(payload: { email: string }) {
 }
 
 export const requestPasswordResetOTP = async (email: string) => {
-  const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: redirectTo,
-  })
+  // Don't include redirectTo - Supabase is configured to send OTP token via email
+  const { data, error } = await supabase.auth.resetPasswordForEmail(email)
 
   if (error) throw error
 

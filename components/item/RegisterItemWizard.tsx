@@ -166,7 +166,7 @@ const StepIndicator: React.FC<{ step: WizardStep; total: number; colors: any }> 
             {index < total - 1 && (
               <View
                 className={`w-6 h-0.5 mx-1 rounded-full ${
-                  index < step ? 'bg-emerald-500' : 'bg-muted/40'
+                  index < step ? 'bg-emerald-500' : 'bg-muted/0'
                 }`}
               />
             )}

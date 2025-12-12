@@ -443,14 +443,14 @@ const Register = () => {
                   </TouchableOpacity>
 
                   {/* OR Divider */}
-                  <View className="flex-row items-center my-6" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
+                  <View className="flex-row items-center my-6 hidden" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
                     <View className="flex-1 h-px bg-border" />
                     <Text className="px-4 text-sm text-muted-foreground">or continue with</Text>
                     <View className="flex-1 h-px bg-border" />
                   </View>
 
                   {/* Social Login Buttons */}
-                  <View className="flex-row justify-center gap-x-4 mb-4">
+                  <View className="flex-row justify-center gap-x-4 mb-4 hidden">
                     {/* Google */}
                     <TouchableOpacity
                       onPress={handleSocialRegister}

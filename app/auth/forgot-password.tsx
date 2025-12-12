@@ -159,7 +159,7 @@ const ForgotPassword = () => {
             {/* Info Card */}
             <View className="w-full rounded-2xl border border-border/40 bg-card/80 p-5 mb-8 overflow-hidden">
               <BlurView intensity={20} tint={theme === 'dark' ? 'dark' : 'light'} className="absolute inset-0" />
-              <View className="flex-row items-start">
+              <View className="flex-row items-start w-full">
                 <View className="w-10 h-10 rounded-full bg-primary/10 items-center justify-center mr-3">
                   <Ionicons name="information-circle" size={20} color={colors.primary} />
                 </View>
@@ -176,8 +176,8 @@ const ForgotPassword = () => {
 
             {/* Actions */}
             <TouchableOpacity
-              onPress={() => router.push('/auth/reset-password')}
-              className="w-full bg-primary rounded-xl h-14 justify-center items-center mb-4"
+              onPress={() => router.push(`/auth/reset-password?email=${email}`)}
+              className="w-full bg-primary rounded-xl h-14 justify-center items-center mb-4 px-4"
             >
               <Text className="text-base font-semibold text-primary-foreground">
                 Enter Reset Code
@@ -190,7 +190,7 @@ const ForgotPassword = () => {
                 setEmail('')
                 successScale.value = 0
               }}
-              className="w-full rounded-xl h-14 justify-center items-center border border-border"
+              className="w-full rounded-xl h-14 justify-center items-center border border-border px-4"
             >
               <Text className="text-base font-medium text-foreground">
                 Try Different Email

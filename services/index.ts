@@ -1,8 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import axios from 'axios';
 
-// const API_URL = 'https://catcher-api.vercel.app/api/v1';
-const API_URL = 'https://c97f098d081b.ngrok-free.app/api/v1';
+const API_URL = 'https://catcher-api.vercel.app/api/v1';
+// const API_URL = 'https://c97f098d081b.ngrok-free.app/api/v1';
 
 const client = axios.create({
   baseURL: API_URL,

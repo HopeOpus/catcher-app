@@ -313,14 +313,14 @@ const Login = () => {
               </TouchableOpacity>
 
               {/* OR Divider */}
-              <View className="flex-row items-center my-8" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
+              <View className="flex-row items-center my-8 hidden" accessibilityElementsHidden={isPending || isOAuthPending} importantForAccessibility="no-hide-descendants">
                 <View className="flex-1 h-px bg-border" />
                 <Text className="px-4 text-sm text-muted-foreground">or continue with</Text>
                 <View className="flex-1 h-px bg-border" />
               </View>
 
               {/* Social Login Buttons */}
-        <View className="flex-row justify-center gap-x-4 mb-6">
+            <View className="flex-row justify-center gap-x-4 mb-6 hidden">
                 {/* Google */}
                 <TouchableOpacity
                   onPress={handleOAuthLogin}
@@ -354,7 +354,7 @@ const Login = () => {
                 >
                   <Ionicons name="logo-twitter" size={24} color="#1DA1F2" />
                 </TouchableOpacity>
-              </View>
+            </View>
 
               {/* Forgot Password */}
               <TouchableOpacity

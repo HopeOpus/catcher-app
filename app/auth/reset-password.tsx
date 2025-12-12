@@ -15,14 +15,15 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useThemedColors } from '@/hooks/useThemedColors'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useValidateResetPasswordOTP, useUpdateAuthUser } from '@/services/auth-hooks'
 import { LinearGradient } from 'expo-linear-gradient'
 
 const OTP_LENGTH = 6
 
 const ResetPassword = () => {
-  const [email, setEmail] = useState('')
+  const params = useLocalSearchParams<{ email?: string }>()
+  const [email, setEmail] = useState(params.email || '')
   const [otp, setOtp] = useState<string[]>(new Array(OTP_LENGTH).fill(''))
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -55,6 +56,13 @@ const ResetPassword = () => {
     iconScale.value = withDelay(200, withSpring(1, { damping: 15, stiffness: 200 }))
     formScale.value = withDelay(400, withSpring(1, { damping: 12, stiffness: 150 }))
   }, [])
+
+  // Update email when params change (coming from forgot-password screen)
+  useEffect(() => {
+    if (params.email && !email) {
+      setEmail(params.email)
+    }
+  }, [params.email])
 
   useEffect(() => {
     if (success) {
@@ -250,14 +258,14 @@ const ResetPassword = () => {
 
             <TouchableOpacity
               onPress={() => router.replace('/auth/login')}
-              className="w-full overflow-hidden rounded-2xl"
+              className="w-full overflow-hidden rounded-2xl px-4"
               activeOpacity={0.8}
             >
               <LinearGradient
                 colors={['#6366f1', '#8b5cf6']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={{ height: 56, justifyContent: 'center', alignItems: 'center' }}
+                style={{ height: 56, justifyContent: 'center', alignItems: 'center', padding: 4 }}
               >
                 <Text className="text-base font-semibold text-white">
                   Sign In Now
@@ -339,12 +347,19 @@ const ResetPassword = () => {
                       entering={FadeInDown.delay(300).springify()}
                       className="mb-5"
                     >
-                      <Text className="text-sm font-semibold text-foreground mb-2">
-                        Email Address
-                      </Text>
+                      <View className="flex-row items-center justify-between mb-2">
+                        <Text className="text-sm font-semibold text-foreground">
+                          Email Address
+                        </Text>
+                        {params.email && (
+                          <View className="px-2 py-0.5 rounded-full bg-primary/10">
+                            <Text className="text-[10px] text-primary font-medium">Pre-filled</Text>
+                          </View>
+                        )}
+                      </View>
                       <View
                         className={`rounded-2xl flex-row items-center px-4 py-4 border bg-card/50 ${
-                          error?.includes('email') ? 'border-destructive/60' : 'border-border/60'
+                          error?.includes('email') ? 'border-destructive/60' : params.email ? 'border-primary/30' : 'border-border/60'
                         }`}
                       >
                         <View className="w-10 h-10 rounded-xl bg-primary/10 items-center justify-center mr-3">
@@ -361,9 +376,18 @@ const ResetPassword = () => {
                           keyboardType="email-address"
                           autoCapitalize="none"
                           autoCorrect={false}
-                          className="flex-1 text-base text-foreground"
+                          editable={!params.email}
+                          className={`flex-1 text-base ${params.email ? 'text-foreground/80' : 'text-foreground'}`}
                         />
+                        {params.email && (
+                          <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                        )}
                       </View>
+                      {!params.email && (
+                        <Text className="text-[11px] text-muted-foreground mt-1.5 ml-1">
+                          Enter the email address you used to request the reset code
+                        </Text>
+                      )}
                     </Animated.View>
 
                     {/* OTP Input */}
@@ -383,7 +407,7 @@ const ResetPassword = () => {
                             }`}
                           >
                             <TextInput
-                              ref={(ref) => (otpRefs.current[index] = ref)}
+                              ref={(ref) => (otpRefs.current[index] = ref) as any}
                               value={digit}
                               onChangeText={(text) => handleOtpChange(text.replace(/[^0-9]/g, ''), index)}
                               onKeyPress={({ nativeEvent }) => handleOtpKeyPress(nativeEvent.key, index)}
