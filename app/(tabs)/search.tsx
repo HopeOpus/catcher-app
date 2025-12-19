@@ -50,6 +50,10 @@ type ItemRow = Tables<'items'> & {
   owner_avatar_url?: string | null;
   next_of_kin_name?: string | null;
   next_of_kin_phone?: string | null;
+  registrar_name?: string | null;
+  registrar_nin?: string | null;
+  registrar_email?: string | null;
+  registrar_phone?: string | null;
 };
 
 type FilterStatus = 'all' | Enums<'item_status'>;
@@ -199,8 +203,78 @@ const ImageGalleryModal = ({
   );
 };
 
-// Owner Card Component
-const OwnerCard = ({
+// Emergency Contact Card Component - Shows next of kin info
+const EmergencyContactCard = ({
+  item,
+  colors,
+  theme,
+  onCall,
+}: {
+  item: ItemRow;
+  colors: any;
+  theme: string;
+  onCall: (phone: string) => void;
+}) => {
+  const hasNextOfKin = !!(item.next_of_kin_name || item.next_of_kin_phone);
+
+  if (!hasNextOfKin) return null;
+
+  return (
+    <View className="mx-4 mb-4">
+      <View className="rounded-3xl overflow-hidden border border-amber-500/20">
+        <View className="px-5 py-4 bg-amber-500/5">
+          <View className="flex-row items-center mb-3">
+            <LinearGradient
+              colors={['#f59e0b', '#d97706']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Ionicons name="people" size={14} color="#fff" />
+            </LinearGradient>
+            <Text className="text-[11px] uppercase tracking-[2px] text-amber-600 font-semibold ml-2">
+              Emergency Contact
+            </Text>
+          </View>
+
+          <View className="bg-background/60 rounded-2xl p-4">
+            {item.next_of_kin_name && (
+              <View className="flex-row items-center mb-2">
+                <View className="w-8 h-8 rounded-full bg-amber-500/10 items-center justify-center mr-3">
+                  <Ionicons name="person-outline" size={16} color="#f59e0b" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Name</Text>
+                  <Text className="text-[14px] font-medium text-foreground">{item.next_of_kin_name}</Text>
+                </View>
+              </View>
+            )}
+            {item.next_of_kin_phone && (
+              <TouchableOpacity
+                onPress={() => onCall(item.next_of_kin_phone!)}
+                className="flex-row items-center"
+              >
+                <View className="w-8 h-8 rounded-full bg-amber-500/10 items-center justify-center mr-3">
+                  <Ionicons name="call-outline" size={16} color="#f59e0b" />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Phone</Text>
+                  <Text className="text-[14px] font-medium text-primary">{item.next_of_kin_phone}</Text>
+                </View>
+                <View className="bg-amber-500/10 px-3 py-1.5 rounded-full">
+                  <Text className="text-[10px] text-amber-600 font-semibold">TAP TO CALL</Text>
+                </View>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+};
+
+// Registrar Card Component - Shows info about who registered the item
+const RegistrarCard = ({
   item,
   colors,
   theme,
@@ -213,98 +287,129 @@ const OwnerCard = ({
   onCall: (phone: string) => void;
   onEmail: (email: string) => void;
 }) => {
-  const hasAvatar = !!item.owner_avatar_url;
-  const hasContact = !!(item.phone || item.email);
-  const hasNextOfKin = !!(item.next_of_kin_name || item.next_of_kin_phone);
+  const hasRegistrar = !!(item.registrar_name || item.registrar_nin || item.registrar_email || item.registrar_phone);
+
+  if (!hasRegistrar) return null;
+
+  // Mask NIN for privacy (show first 3 and last 2 digits)
+  const maskedNin = item.registrar_nin
+    ? `${item.registrar_nin.slice(0, 3)}****${item.registrar_nin.slice(-2)}`
+    : null;
+
+  // Use registrar's actual contact info from auth.users
+  const registrarPhone = item.registrar_phone;
+  const registrarEmail = item.registrar_email;
+  const hasContact = !!(registrarPhone || registrarEmail);
 
   return (
     <View className="mx-4 mb-4">
-      {/* Owner Info Card */}
       <View className="rounded-3xl overflow-hidden border border-border/20">
         <LinearGradient
           colors={theme === 'dark'
-            ? ['rgba(99, 102, 241, 0.12)', 'rgba(139, 92, 246, 0.06)']
-            : ['rgba(99, 102, 241, 0.08)', 'rgba(139, 92, 246, 0.04)']}
+            ? ['rgba(16, 185, 129, 0.12)', 'rgba(5, 150, 105, 0.06)']
+            : ['rgba(16, 185, 129, 0.08)', 'rgba(5, 150, 105, 0.04)']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{ padding: 20 }}
         >
           {/* Header */}
           <View className="flex-row items-center mb-4">
-            <View className="w-6 h-6 rounded-full bg-primary/20 items-center justify-center mr-2">
-              <Ionicons name="person" size={12} color={colors.primary} />
-            </View>
-            <Text className="text-[11px] uppercase tracking-[2px] text-primary font-semibold">
-              Registered Owner
+            <LinearGradient
+              colors={['#10b981', '#059669']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Ionicons name="shield-checkmark" size={14} color="#fff" />
+            </LinearGradient>
+            <Text className="text-[11px] uppercase tracking-[2px] text-emerald-600 font-semibold ml-2">
+              Original Registrar
             </Text>
           </View>
 
-          {/* Owner Profile */}
-          <View className="flex-row items-center">
-            {/* Avatar */}
-            <View className="mr-4">
-              {hasAvatar ? (
-                <Image
-                  source={{ uri: item.owner_avatar_url! }}
-                  style={{ width: 64, height: 64 }}
-                  className="rounded-2xl"
-                  contentFit="cover"
-                />
-              ) : (
-                <LinearGradient
-                  colors={['#6366f1', '#8b5cf6']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{ width: 64, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Text className="text-white text-xl font-bold">
-                    {(item.owner || 'U')[0].toUpperCase()}
-                  </Text>
-                </LinearGradient>
-              )}
+          {/* Registrar Info */}
+          <View className="bg-background/60 rounded-2xl p-4">
+            <View className="flex-row items-center mb-3">
+              {/* Avatar */}
+              <View className="mr-4">
+                {item.owner_avatar_url ? (
+                  <Image
+                    source={{ uri: item.owner_avatar_url }}
+                    style={{ width: 56, height: 56 }}
+                    className="rounded-2xl"
+                    contentFit="cover"
+                  />
+                ) : (
+                  <LinearGradient
+                    colors={['#10b981', '#059669']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={{ width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Text className="text-white text-lg font-bold">
+                      {(item.registrar_name || 'R')[0].toUpperCase()}
+                    </Text>
+                  </LinearGradient>
+                )}
+              </View>
+
+              {/* Details */}
+              <View className="flex-1">
+                {item.registrar_name && (
+                  <Text className="text-[16px] font-bold text-foreground mb-1">{item.registrar_name}</Text>
+                )}
+                {maskedNin && (
+                  <View className="flex-row items-center">
+                    <Ionicons name="card-outline" size={12} color="#10b981" />
+                    <Text className="text-[12px] text-emerald-600 ml-1.5 font-mono">{maskedNin}</Text>
+                    <View className="bg-emerald-500/20 px-1.5 py-0.5 rounded ml-2">
+                      <Text className="text-[8px] text-emerald-600 font-bold">NIN VERIFIED</Text>
+                    </View>
+                  </View>
+                )}
+              </View>
             </View>
 
-            {/* Details */}
-            <View className="flex-1">
-              <Text className="text-lg font-bold text-foreground mb-1">
-                {item.owner || 'Unknown Owner'}
-              </Text>
-              {item.email && (
-                <View className="flex-row items-center mb-0.5">
-                  <Ionicons name="mail-outline" size={12} color={colors.mutedForeground} />
-                  <Text className="text-[12px] text-muted-foreground ml-1.5" numberOfLines={1}>
-                    {item.email}
-                  </Text>
+            {/* Contact Info */}
+            {registrarEmail && (
+              <View className="flex-row items-center mb-2">
+                <View className="w-7 h-7 rounded-full bg-emerald-500/10 items-center justify-center mr-2">
+                  <Ionicons name="mail-outline" size={14} color="#10b981" />
                 </View>
-              )}
-              {item.phone && (
-                <View className="flex-row items-center">
-                  <Ionicons name="call-outline" size={12} color={colors.mutedForeground} />
-                  <Text className="text-[12px] text-muted-foreground ml-1.5">
-                    {item.phone}
-                  </Text>
+                <Text className="text-[12px] text-muted-foreground flex-1" numberOfLines={1}>
+                  {registrarEmail}
+                </Text>
+              </View>
+            )}
+            {registrarPhone && (
+              <View className="flex-row items-center">
+                <View className="w-7 h-7 rounded-full bg-emerald-500/10 items-center justify-center mr-2">
+                  <Ionicons name="call-outline" size={14} color="#10b981" />
                 </View>
-              )}
-            </View>
+                <Text className="text-[12px] text-muted-foreground flex-1">
+                  {registrarPhone}
+                </Text>
+              </View>
+            )}
           </View>
 
           {/* Contact Actions */}
           {hasContact && (
             <View className="flex-row gap-3 mt-4">
-              {item.phone && (
+              {registrarPhone && (
                 <TouchableOpacity
-                  onPress={() => onCall(item.phone!)}
+                  onPress={() => onCall(registrarPhone)}
                   className="flex-1 flex-row items-center justify-center bg-emerald-500 rounded-2xl py-3"
                   activeOpacity={0.8}
                 >
                   <Ionicons name="call" size={18} color="#fff" />
-                  <Text className="text-white font-semibold ml-2">Call Owner</Text>
+                  <Text className="text-white font-semibold ml-2">Call</Text>
                 </TouchableOpacity>
               )}
-              {item.email && (
+              {registrarEmail && (
                 <TouchableOpacity
-                  onPress={() => onEmail(item.email!)}
-                  className="flex-1 flex-row items-center justify-center bg-primary rounded-2xl py-3"
+                  onPress={() => onEmail(registrarEmail)}
+                  className="flex-1 flex-row items-center justify-center bg-emerald-600 rounded-2xl py-3"
                   activeOpacity={0.8}
                 >
                   <Ionicons name="mail" size={18} color="#fff" />
@@ -313,66 +418,15 @@ const OwnerCard = ({
               )}
             </View>
           )}
+
+          {/* Trust Indicator */}
+          <View className="flex-row items-center mt-4 pt-3 border-t border-emerald-500/20">
+            <Ionicons name="checkmark-circle" size={14} color="#10b981" />
+            <Text className="text-[11px] text-emerald-600 ml-2">
+              This item was registered by a verified Catcher user
+            </Text>
+          </View>
         </LinearGradient>
-
-        {/* Next of Kin Section */}
-        {hasNextOfKin ? (
-          <View className="px-5 py-4 bg-amber-500/5 border-t border-amber-500/20">
-            <View className="flex-row items-center mb-3">
-              <LinearGradient
-                colors={['#f59e0b', '#d97706']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Ionicons name="people" size={14} color="#fff" />
-              </LinearGradient>
-              <Text className="text-[11px] uppercase tracking-[2px] text-amber-600 font-semibold ml-2">
-                Emergency Contact
-              </Text>
-            </View>
-
-            <View className="bg-background/60 rounded-2xl p-4">
-              {item.next_of_kin_name && (
-                <View className="flex-row items-center mb-2">
-                  <View className="w-8 h-8 rounded-full bg-amber-500/10 items-center justify-center mr-3">
-                    <Ionicons name="person-outline" size={16} color="#f59e0b" />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Name</Text>
-                    <Text className="text-[14px] font-medium text-foreground">{item.next_of_kin_name}</Text>
-                  </View>
-                </View>
-              )}
-              {item.next_of_kin_phone && (
-                <TouchableOpacity
-                  onPress={() => onCall(item.next_of_kin_phone!)}
-                  className="flex-row items-center"
-                >
-                  <View className="w-8 h-8 rounded-full bg-amber-500/10 items-center justify-center mr-3">
-                    <Ionicons name="call-outline" size={16} color="#f59e0b" />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Phone</Text>
-                    <Text className="text-[14px] font-medium text-primary">{item.next_of_kin_phone}</Text>
-                  </View>
-                  <View className="bg-amber-500/10 px-3 py-1.5 rounded-full">
-                    <Text className="text-[10px] text-amber-600 font-semibold">TAP TO CALL</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View className="px-5 py-3 bg-muted/10 border-t border-border/20">
-            <View className="flex-row items-center">
-              <Ionicons name="information-circle-outline" size={14} color={colors.mutedForeground} />
-              <Text className="text-[11px] text-muted-foreground ml-2">
-                No emergency contact on file
-              </Text>
-            </View>
-          </View>
-        )}
       </View>
     </View>
   );
@@ -551,7 +605,7 @@ const SearchScreen = () => {
       setStatusFilter(value);
       setShowFilters(false);
       if (!activeQuery) return;
-      performSearch({ query: activeQuery, status: value, offset: 0 });
+      performSearch({ query: activeQuery, status: value as any, offset: 0 });
     },
     [activeQuery, performSearch],
   );
@@ -560,7 +614,7 @@ const SearchScreen = () => {
     (value: string | null) => {
       setCategoryFilter(value);
       if (!activeQuery) return;
-      performSearch({ query: activeQuery, category: value, offset: 0 });
+      performSearch({ query: activeQuery, category: value as any, offset: 0 });
     },
     [activeQuery, performSearch],
   );
@@ -764,13 +818,21 @@ const SearchScreen = () => {
                   </View>
                 )}
 
-                {/* Owner Card */}
-                <OwnerCard
+                {/* Registrar Card - Original post creator */}
+                <RegistrarCard
                   item={item}
                   colors={colors}
                   theme={theme}
                   onCall={handleCall}
                   onEmail={handleEmail}
+                />
+
+                {/* Emergency Contact Card - Next of Kin */}
+                <EmergencyContactCard
+                  item={item}
+                  colors={colors}
+                  theme={theme}
+                  onCall={handleCall}
                 />
 
                 {/* Metadata Footer */}
