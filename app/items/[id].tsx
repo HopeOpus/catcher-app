@@ -1,38 +1,37 @@
-import React, { useMemo, useState } from 'react';
+import StackHeader from "@/components/header.stack";
+import { CATEGORIES, STATUSES } from "@/components/item/register/constants";
+import { uploadLocalImages } from "@/components/item/register/storage";
+import type { Img } from "@/components/item/register/types";
+import { useThemedColors } from "@/hooks/useThemedColors";
+import { useDeleteItem, useGetItem, useUpdateItem } from "@/services/api-hooks";
+import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import * as ImagePicker from "expo-image-picker";
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useLocalSearchParams } from "expo-router";
+import React, { useState } from "react";
 import {
-  View,
+  Alert,
+  Dimensions,
+  Image,
+  Pressable,
+  ScrollView,
   Text,
   TextInput,
-  Pressable,
-  Alert,
-  ScrollView,
-  Image,
   TouchableOpacity,
-  Dimensions,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, router } from 'expo-router';
-import { useGetItem, useUpdateItem, useDeleteItem } from '@/services/api-hooks';
-import { useThemedColors } from '@/hooks/useThemedColors';
-import { CATEGORIES, STATUSES } from '@/components/item/register/constants';
-import { Ionicons } from '@expo/vector-icons';
-import StackHeader from '@/components/header.stack';
-import * as ImagePicker from 'expo-image-picker';
-import { uploadLocalImages } from '@/components/item/register/storage';
-import type { Img } from '@/components/item/register/types';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+  View,
+} from "react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
   FadeInUp,
-  SlideInRight,
-  useSharedValue,
   useAnimatedStyle,
-  withSpring,
-} from 'react-native-reanimated';
+  useSharedValue,
+  withSpring
+} from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // ============================================================================
@@ -40,28 +39,28 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 // ============================================================================
 const statusConfig = {
   safe: {
-    label: 'Safe',
-    icon: 'shield-checkmark' as const,
-    color: '#10b981',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/30',
-    gradient: ['#059669', '#10b981'] as [string, string],
+    label: "Safe",
+    icon: "shield-checkmark" as const,
+    color: "#10b981",
+    bg: "bg-emerald-500/10",
+    border: "border-emerald-500/30",
+    gradient: ["#059669", "#10b981"] as [string, string],
   },
   stolen: {
-    label: 'Stolen',
-    icon: 'alert-circle' as const,
-    color: '#ef4444',
-    bg: 'bg-red-500/10',
-    border: 'border-red-500/30',
-    gradient: ['#dc2626', '#ef4444'] as [string, string],
+    label: "Stolen",
+    icon: "alert-circle" as const,
+    color: "#ef4444",
+    bg: "bg-red-500/10",
+    border: "border-red-500/30",
+    gradient: ["#dc2626", "#ef4444"] as [string, string],
   },
   unknown: {
-    label: 'Unknown',
-    icon: 'help-circle' as const,
-    color: '#f59e0b',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/30',
-    gradient: ['#d97706', '#f59e0b'] as [string, string],
+    label: "Unknown",
+    icon: "help-circle" as const,
+    color: "#f59e0b",
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/30",
+    gradient: ["#d97706", "#f59e0b"] as [string, string],
   },
 };
 
@@ -69,11 +68,11 @@ const statusConfig = {
 // CATEGORY ICONS
 // ============================================================================
 const categoryIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
-  Electronics: 'laptop-outline',
-  Jewelry: 'diamond-outline',
-  Vehicle: 'car-outline',
-  Document: 'document-text-outline',
-  Other: 'ellipsis-horizontal-outline',
+  Electronics: "laptop-outline",
+  Jewelry: "diamond-outline",
+  Vehicle: "car-outline",
+  Document: "document-text-outline",
+  Other: "ellipsis-horizontal-outline",
 };
 
 // ============================================================================
@@ -89,11 +88,24 @@ const PremiumInput: React.FC<{
   colors: any;
   theme: string;
   delay?: number;
-}> = ({ label, icon, value, onChangeText, placeholder, multiline, colors, theme, delay = 0 }) => {
+}> = ({
+  label,
+  icon,
+  value,
+  onChangeText,
+  placeholder,
+  multiline,
+  colors,
+  theme,
+  delay = 0,
+}) => {
   const [isFocused, setIsFocused] = useState(false);
 
   return (
-    <Animated.View entering={FadeInDown.delay(delay).springify()} className="mb-4">
+    <Animated.View
+      entering={FadeInDown.delay(delay).springify()}
+      className="mb-4"
+    >
       <View className="flex-row items-center mb-2">
         <Ionicons name={icon} size={14} color={colors.mutedForeground} />
         <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
@@ -102,12 +114,13 @@ const PremiumInput: React.FC<{
       </View>
 
       <View
-        className={`rounded-2xl overflow-hidden border ${isFocused ? 'border-primary/50' : 'border-border/30'
-          }`}
+        className={`rounded-2xl overflow-hidden border ${
+          isFocused ? "border-primary/50" : "border-border/30"
+        }`}
       >
         <BlurView
-          intensity={theme === 'dark' ? 20 : 40}
-          tint={theme === 'dark' ? 'dark' : 'light'}
+          intensity={theme === "dark" ? 20 : 40}
+          tint={theme === "dark" ? "dark" : "light"}
           style={{ paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0 }}
         >
           <TextInput
@@ -117,9 +130,9 @@ const PremiumInput: React.FC<{
             onBlur={() => setIsFocused(false)}
             placeholder={placeholder}
             placeholderTextColor={colors.mutedForeground}
-            className={`text-foreground text-[15px] ${multiline ? 'min-h-[100px]' : 'h-12'}`}
+            className={`text-foreground text-[15px] ${multiline ? "min-h-[100px]" : "h-12"}`}
             multiline={multiline}
-            textAlignVertical={multiline ? 'top' : 'center'}
+            textAlignVertical={multiline ? "top" : "center"}
           />
         </BlurView>
       </View>
@@ -149,7 +162,7 @@ const CategoryChip: React.FC<{
     transform: [{ scale: scale.value }],
   }));
 
-  const icon = categoryIcons[category] || 'ellipsis-horizontal-outline';
+  const icon = categoryIcons[category] || "ellipsis-horizontal-outline";
 
   return (
     <AnimatedPressable
@@ -162,24 +175,28 @@ const CategoryChip: React.FC<{
     >
       {isSelected ? (
         <LinearGradient
-          colors={['#6366f1', '#8b5cf6']}
+          colors={["#6366f1", "#8b5cf6"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
             paddingVertical: 10,
             paddingHorizontal: 14,
             borderRadius: 14,
-            flexDirection: 'row',
-            alignItems: 'center',
+            flexDirection: "row",
+            alignItems: "center",
           }}
         >
           <Ionicons name={icon} size={14} color="#ffffff" />
-          <Text className="text-[12px] font-semibold text-white ml-2">{category}</Text>
+          <Text className="text-[12px] font-semibold text-white ml-2">
+            {category}
+          </Text>
         </LinearGradient>
       ) : (
         <View className="px-3.5 py-2.5 rounded-[14px] border border-border/40 flex-row items-center bg-muted/10">
           <Ionicons name={icon} size={14} color="#9ca3af" />
-          <Text className="text-[12px] font-medium text-muted-foreground ml-2">{category}</Text>
+          <Text className="text-[12px] font-medium text-muted-foreground ml-2">
+            {category}
+          </Text>
         </View>
       )}
     </AnimatedPressable>
@@ -228,27 +245,31 @@ const StatusSelectorCard: React.FC<{
             paddingVertical: 14,
             paddingHorizontal: 12,
             borderRadius: 16,
-            alignItems: 'center',
+            alignItems: "center",
           }}
         >
           <Ionicons name={config.icon} size={22} color="#ffffff" />
-          <Text className="text-white font-semibold text-[12px] mt-2">{config.label}</Text>
+          <Text className="text-white font-semibold text-[12px] mt-2">
+            {config.label}
+          </Text>
         </LinearGradient>
       ) : (
         <BlurView
-          intensity={theme === 'dark' ? 20 : 40}
-          tint={theme === 'dark' ? 'dark' : 'light'}
+          intensity={theme === "dark" ? 20 : 40}
+          tint={theme === "dark" ? "dark" : "light"}
           style={{
             paddingVertical: 14,
             paddingHorizontal: 12,
             borderRadius: 16,
-            alignItems: 'center',
+            alignItems: "center",
             borderWidth: 1,
-            borderColor: 'rgba(128,128,128,0.2)',
+            borderColor: "rgba(128,128,128,0.2)",
           }}
         >
           <Ionicons name={config.icon} size={22} color={config.color} />
-          <Text className="text-muted-foreground font-medium text-[12px] mt-2">{config.label}</Text>
+          <Text className="text-muted-foreground font-medium text-[12px] mt-2">
+            {config.label}
+          </Text>
         </BlurView>
       )}
     </AnimatedPressable>
@@ -269,7 +290,11 @@ const ImageGallery: React.FC<{
   <Animated.View entering={FadeInDown.delay(300).springify()}>
     <View className="flex-row items-center justify-between mb-3">
       <View className="flex-row items-center">
-        <Ionicons name="images-outline" size={14} color={colors.mutedForeground} />
+        <Ionicons
+          name="images-outline"
+          size={14}
+          color={colors.mutedForeground}
+        />
         <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
           Photos
         </Text>
@@ -279,7 +304,9 @@ const ImageGallery: React.FC<{
         className="flex-row items-center px-3 py-1.5 rounded-lg bg-primary/10"
       >
         <Ionicons name="add" size={14} color={colors.primary} />
-        <Text className="text-[11px] font-medium text-primary ml-1">Add Photos</Text>
+        <Text className="text-[11px] font-medium text-primary ml-1">
+          Add Photos
+        </Text>
       </TouchableOpacity>
     </View>
 
@@ -294,7 +321,7 @@ const ImageGallery: React.FC<{
             <View className="aspect-square rounded-xl overflow-hidden border border-border/30 bg-muted/30">
               <Image
                 source={{ uri: img.uri }}
-                style={{ width: '100%', height: '100%' }}
+                style={{ width: "100%", height: "100%" }}
                 resizeMode="cover"
               />
               {/* Cover badge */}
@@ -328,23 +355,27 @@ const ImageGallery: React.FC<{
       <Pressable onPress={onPickImages} className="rounded-2xl overflow-hidden">
         <LinearGradient
           colors={
-            theme === 'dark'
-              ? ['rgba(99, 102, 241, 0.15)', 'rgba(139, 92, 246, 0.1)']
-              : ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']
+            theme === "dark"
+              ? ["rgba(99, 102, 241, 0.15)", "rgba(139, 92, 246, 0.1)"]
+              : ["rgba(99, 102, 241, 0.1)", "rgba(139, 92, 246, 0.05)"]
           }
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
             paddingVertical: 28,
-            alignItems: 'center',
+            alignItems: "center",
             borderRadius: 16,
             borderWidth: 2,
-            borderStyle: 'dashed',
-            borderColor: 'rgba(99, 102, 241, 0.3)',
+            borderStyle: "dashed",
+            borderColor: "rgba(99, 102, 241, 0.3)",
           }}
         >
           <View className="w-12 h-12 rounded-full bg-primary/20 items-center justify-center mb-2">
-            <Ionicons name="cloud-upload-outline" size={24} color={colors.primary} />
+            <Ionicons
+              name="cloud-upload-outline"
+              size={24}
+              color={colors.primary}
+            />
           </View>
           <Text className="text-sm font-medium text-primary">Add Photos</Text>
           <Text className="text-[11px] text-muted-foreground mt-1">
@@ -378,8 +409,8 @@ const SectionCard: React.FC<{
     className="rounded-2xl overflow-hidden border border-border/30 mb-5"
   >
     <BlurView
-      intensity={theme === 'dark' ? 20 : 40}
-      tint={theme === 'dark' ? 'dark' : 'light'}
+      intensity={theme === "dark" ? 20 : 40}
+      tint={theme === "dark" ? "dark" : "light"}
       style={{ padding: 18 }}
     >
       <View className="flex-row items-center mb-4">
@@ -440,12 +471,14 @@ const NotFoundState: React.FC<{ colors: any }> = ({ colors }) => (
     <View className="w-20 h-20 rounded-full bg-muted/30 items-center justify-center mb-5">
       <Ionicons name="cube-outline" size={36} color={colors.mutedForeground} />
     </View>
-    <Text className="text-lg font-semibold text-foreground mb-2">Item not found</Text>
+    <Text className="text-lg font-semibold text-foreground mb-2">
+      Item not found
+    </Text>
     <Text className="text-sm text-muted-foreground text-center mb-6">
-      This item may have been deleted or you don't have access to view it.
+      This item may have been deleted or you don`t have access to view it.
     </Text>
     <TouchableOpacity
-      onPress={() => router.replace('/items')}
+      onPress={() => router.replace("/items")}
       className="px-6 py-3 rounded-xl border border-border/60"
     >
       <Text className="text-sm font-medium text-foreground">Go to Items</Text>
@@ -464,35 +497,43 @@ const ItemDetailScreen = () => {
   const { mutate: updateItem, isPending: saving } = useUpdateItem();
   const { mutate: removeItem, isPending: deleting } = useDeleteItem();
 
-  const [name, setName] = useState(item?.name ?? '');
-  const [serial, setSerial] = useState(item?.serial_number ?? '');
+  const [name, setName] = useState(item?.name ?? "");
+  const [serial, setSerial] = useState(item?.serial_number ?? "");
   const [category, setCategory] = useState(item?.category ?? CATEGORIES[0]);
   const [status, setStatus] = useState(item?.status ?? STATUSES[0]);
-  const [description, setDescription] = useState(item?.description ?? '');
+  const [description, setDescription] = useState(item?.description ?? "");
   const [images, setImages] = useState<Img[]>([]);
 
   React.useEffect(() => {
     if (item) {
-      setName(item.name || '');
-      setSerial(item.serial_number || '');
+      setName(item.name || "");
+      setSerial(item.serial_number || "");
       setCategory(item.category || CATEGORIES[0]);
       setStatus(item.status || STATUSES[0]);
-      setDescription(item.description || '');
+      setDescription(item.description || "");
       const arr: string[] = (item as any).images || [];
-      const initial = (arr.length ? arr : (item as any).image_url ? [(item as any).image_url] : []).map(
-        (url: string) => ({ id: url, kind: 'url', uri: url, base64: null } as Img)
+      const initial = (
+        arr.length
+          ? arr
+          : (item as any).image_url
+            ? [(item as any).image_url]
+            : []
+      ).map(
+        (url: string) =>
+          ({ id: url, kind: "url", uri: url, base64: null }) as Img,
       );
       setImages(initial);
     }
   }, [item]);
 
   const coverUrl = images.length ? images[0].uri : null;
-  const currentStatus = statusConfig[status as keyof typeof statusConfig] || statusConfig.unknown;
+  const currentStatus =
+    statusConfig[status as keyof typeof statusConfig] || statusConfig.unknown;
 
   const pickImages = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('Permission required', 'Allow access to pick images.');
+      Alert.alert("Permission required", "Allow access to pick images.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -508,7 +549,7 @@ const ItemDetailScreen = () => {
       .filter((a) => a.uri && !existingUris.has(a.uri))
       .map((a) => ({
         id: a.assetId || a.uri,
-        kind: 'file',
+        kind: "file",
         uri: a.uri,
         filename: a.fileName,
         base64: a.base64 ?? null,
@@ -516,7 +557,8 @@ const ItemDetailScreen = () => {
     if (picked.length) setImages((prev) => [...prev, ...picked].slice(0, 6));
   };
 
-  const removeImage = (id: string) => setImages((prev) => prev.filter((i) => i.id !== id));
+  const removeImage = (id: string) =>
+    setImages((prev) => prev.filter((i) => i.id !== id));
   const makeCover = (id: string) =>
     setImages((prev) => {
       const idx = prev.findIndex((i) => i.id === id);
@@ -547,52 +589,67 @@ const ItemDetailScreen = () => {
         {
           onSuccess: (resp) => {
             if (resp.error) {
-              Alert.alert('Update failed', resp.message || 'Could not update item');
+              Alert.alert(
+                "Update failed",
+                resp.message || "Could not update item",
+              );
               return;
             }
-            Alert.alert('Success', 'Your item has been updated successfully.');
+            Alert.alert("Success", "Your item has been updated successfully.");
           },
           onError: (e) =>
-            Alert.alert('Update failed', e instanceof Error ? e.message : 'Could not update item'),
-        }
+            Alert.alert(
+              "Update failed",
+              e instanceof Error ? e.message : "Could not update item",
+            ),
+        },
       );
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Image upload failed';
-      Alert.alert('Upload Failed', msg);
+      const msg = e instanceof Error ? e.message : "Image upload failed";
+      Alert.alert("Upload Failed", msg);
     }
   };
 
   const onDelete = () => {
     if (!item) return;
     Alert.alert(
-      'Delete Item',
-      'This action cannot be undone. Are you sure you want to delete this item?',
+      "Delete Item",
+      "This action cannot be undone. Are you sure you want to delete this item?",
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: "Cancel", style: "cancel" },
         {
-          text: 'Delete',
-          style: 'destructive',
+          text: "Delete",
+          style: "destructive",
           onPress: () => {
             removeItem(item.id, {
               onSuccess: (resp) => {
                 if (resp.error) {
-                  Alert.alert('Delete failed', resp.message || 'Unable to delete');
+                  Alert.alert(
+                    "Delete failed",
+                    resp.message || "Unable to delete",
+                  );
                   return;
                 }
-                router.replace('/items');
+                router.replace("/items");
               },
               onError: (e) =>
-                Alert.alert('Delete failed', e instanceof Error ? e.message : 'Unable to delete'),
+                Alert.alert(
+                  "Delete failed",
+                  e instanceof Error ? e.message : "Unable to delete",
+                ),
             });
           },
         },
-      ]
+      ],
     );
   };
 
   return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={['bottom']}>
-      <StackHeader title={name || 'Item Details'} />
+    <SafeAreaView
+      className={`flex-1 ${theme} bg-background`}
+      edges={["bottom"]}
+    >
+      <StackHeader title={name || "Item Details"} />
 
       {isLoading ? (
         <SkeletonLoader theme={theme} />
@@ -611,22 +668,32 @@ const ItemDetailScreen = () => {
             {coverUrl ? (
               <Image
                 source={{ uri: coverUrl }}
-                style={{ width: '100%', height: '100%' }}
+                style={{ width: "100%", height: "100%" }}
                 resizeMode="cover"
               />
             ) : (
               <View className="flex-1 items-center justify-center">
-                <Ionicons name="image-outline" size={40} color={colors.mutedForeground} />
-                <Text className="text-xs text-muted-foreground mt-2">No cover image</Text>
+                <Ionicons
+                  name="image-outline"
+                  size={40}
+                  color={colors.mutedForeground}
+                />
+                <Text className="text-xs text-muted-foreground mt-2">
+                  No cover image
+                </Text>
               </View>
             )}
             {/* Status badge overlay */}
             <View className="absolute top-3 left-3">
               <View
                 className={`flex-row items-center px-3 py-1.5 rounded-full ${currentStatus.bg} border ${currentStatus.border}`}
-                style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+                style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
               >
-                <Ionicons name={currentStatus.icon} size={12} color={currentStatus.color} />
+                <Ionicons
+                  name={currentStatus.icon}
+                  size={12}
+                  color={currentStatus.color}
+                />
                 <Text
                   className="text-[10px] font-semibold ml-1.5"
                   style={{ color: currentStatus.color }}
@@ -642,7 +709,9 @@ const ItemDetailScreen = () => {
             >
               <View className="flex-row items-center">
                 <Ionicons name="camera" size={14} color="#ffffff" />
-                <Text className="text-[11px] font-medium text-white ml-1.5">Change Cover</Text>
+                <Text className="text-[11px] font-medium text-white ml-1.5">
+                  Change Cover
+                </Text>
               </View>
             </TouchableOpacity>
           </Animated.View>
@@ -653,10 +722,15 @@ const ItemDetailScreen = () => {
             className="flex-row items-center justify-between mb-5"
           >
             <View className="flex-1 mr-4">
-              <Text className="text-2xl font-bold text-foreground" numberOfLines={2}>
+              <Text
+                className="text-2xl font-bold text-foreground"
+                numberOfLines={2}
+              >
                 {name}
               </Text>
-              <Text className="text-xs text-muted-foreground mt-1">{serial}</Text>
+              <Text className="text-xs text-muted-foreground mt-1">
+                {serial}
+              </Text>
             </View>
             <TouchableOpacity
               onPress={onDelete}
@@ -666,7 +740,7 @@ const ItemDetailScreen = () => {
               <View className="flex-row items-center">
                 <Ionicons name="trash-outline" size={14} color="#ef4444" />
                 <Text className="text-[11px] font-semibold text-red-500 ml-1.5">
-                  {deleting ? 'Deleting...' : 'Delete'}
+                  {deleting ? "Deleting..." : "Delete"}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -693,7 +767,9 @@ const ItemDetailScreen = () => {
               label="Serial Number"
               icon="barcode-outline"
               value={serial}
-              onChangeText={(t) => setSerial(t.replace(/\s+/g, '').toUpperCase().slice(0, 40))}
+              onChangeText={(t) =>
+                setSerial(t.replace(/\s+/g, "").toUpperCase().slice(0, 40))
+              }
               placeholder="XXXX-YYYY-ZZZZ"
               colors={colors}
               theme={theme}
@@ -710,7 +786,11 @@ const ItemDetailScreen = () => {
           >
             <View className="mb-4">
               <View className="flex-row items-center mb-3">
-                <Ionicons name="folder-outline" size={14} color={colors.mutedForeground} />
+                <Ionicons
+                  name="folder-outline"
+                  size={14}
+                  color={colors.mutedForeground}
+                />
                 <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
                   Category
                 </Text>
@@ -730,7 +810,11 @@ const ItemDetailScreen = () => {
 
             <View>
               <View className="flex-row items-center mb-3">
-                <Ionicons name="shield-outline" size={14} color={colors.mutedForeground} />
+                <Ionicons
+                  name="shield-outline"
+                  size={14}
+                  color={colors.mutedForeground}
+                />
                 <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
                   Status
                 </Text>
@@ -796,26 +880,38 @@ const ItemDetailScreen = () => {
               className="overflow-hidden rounded-2xl"
             >
               <LinearGradient
-                colors={saving || isLoading ? ['#4b5563', '#6b7280'] : ['#6366f1', '#8b5cf6']}
+                colors={
+                  saving || isLoading
+                    ? ["#4b5563", "#6b7280"]
+                    : ["#6366f1", "#8b5cf6"]
+                }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={{
                   height: 56,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
                   borderRadius: 16,
                 }}
               >
                 {saving ? (
                   <>
                     <View className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                    <Text className="text-white font-semibold text-base ml-3">Saving...</Text>
+                    <Text className="text-white font-semibold text-base ml-3">
+                      Saving...
+                    </Text>
                   </>
                 ) : (
                   <>
-                    <Ionicons name="checkmark-circle" size={20} color="#ffffff" />
-                    <Text className="text-white font-semibold text-base ml-2">Save Changes</Text>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={20}
+                      color="#ffffff"
+                    />
+                    <Text className="text-white font-semibold text-base ml-2">
+                      Save Changes
+                    </Text>
                   </>
                 )}
               </LinearGradient>
@@ -829,12 +925,13 @@ const ItemDetailScreen = () => {
               className="mt-4 items-center"
             >
               <Text className="text-[10px] text-muted-foreground">
-                Last updated: {new Date(item.updated_at).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
+                Last updated:{" "}
+                {new Date(item.updated_at).toLocaleDateString("en-US", {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
                 })}
               </Text>
             </Animated.View>

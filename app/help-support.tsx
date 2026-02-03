@@ -1,58 +1,71 @@
-import React from 'react'
-import { View, Text, TouchableOpacity, ScrollView, Linking, Alert } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
-import { useThemedColors } from '@/hooks/useThemedColors'
-import { router } from 'expo-router'
-import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated'
-import { LinearGradient } from 'expo-linear-gradient'
+import { useThemedColors } from "@/hooks/useThemedColors";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import React from "react";
+import {
+  Alert,
+  Linking,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-const SUPPORT_EMAIL = 'support@catcher.com.ng'
-const WHATSAPP_NUMBER = '09135819955'
-const WEBSITE_URL = 'https://www.catcher.com.ng'
+const SUPPORT_EMAIL = "support@catcher.com.ng";
+const WHATSAPP_NUMBER = "09135819955";
+const WEBSITE_URL = "https://www.catcher.com.ng";
 
 const HelpSupportScreen = () => {
-  const { theme, colors } = useThemedColors()
+  const { theme, colors } = useThemedColors();
 
   const openEmail = async () => {
     try {
-      const url = `mailto:${SUPPORT_EMAIL}?subject=Support%20Request&body=Hi%20Catcher%20Support%2C%0A%0A`
-      const canOpen = await Linking.canOpenURL(url)
+      const url = `mailto:${SUPPORT_EMAIL}?subject=Support%20Request&body=Hi%20Catcher%20Support%2C%0A%0A`;
+      const canOpen = await Linking.canOpenURL(url);
       if (canOpen) {
-        await Linking.openURL(url)
+        await Linking.openURL(url);
       } else {
-        Alert.alert('Email Not Available', `Please email us at ${SUPPORT_EMAIL}`)
+        Alert.alert(
+          "Email Not Available",
+          `Please email us at ${SUPPORT_EMAIL}`,
+        );
       }
     } catch (e) {
-      Alert.alert('Error', 'Unable to open email client')
+      Alert.alert("Error", "Unable to open email client");
     }
-  }
+  };
 
   const openWhatsApp = async () => {
     try {
       // Format number for WhatsApp (remove leading 0, add country code)
-      const formattedNumber = '234' + WHATSAPP_NUMBER.slice(1)
-      const url = `whatsapp://send?phone=${formattedNumber}&text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`
-      const canOpen = await Linking.canOpenURL(url)
+      const formattedNumber = "234" + WHATSAPP_NUMBER.slice(1);
+      const url = `whatsapp://send?phone=${formattedNumber}&text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
+      const canOpen = await Linking.canOpenURL(url);
       if (canOpen) {
-        await Linking.openURL(url)
+        await Linking.openURL(url);
       } else {
         // Try web WhatsApp
-        const webUrl = `https://wa.me/${formattedNumber}?text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`
-        await Linking.openURL(webUrl)
+        const webUrl = `https://wa.me/${formattedNumber}?text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
+        await Linking.openURL(webUrl);
       }
     } catch (e) {
-      Alert.alert('WhatsApp Not Available', `Please message us on WhatsApp: ${WHATSAPP_NUMBER}`)
+      Alert.alert(
+        "WhatsApp Not Available",
+        `Please message us on WhatsApp: ${WHATSAPP_NUMBER}`,
+      );
     }
-  }
+  };
 
   const openWebsite = async () => {
     try {
-      await Linking.openURL(WEBSITE_URL)
+      await Linking.openURL(WEBSITE_URL);
     } catch (e) {
-      Alert.alert('Error', 'Unable to open website')
+      Alert.alert("Error", "Unable to open website");
     }
-  }
+  };
 
   const ContactCard = ({
     icon,
@@ -63,13 +76,13 @@ const HelpSupportScreen = () => {
     onPress,
     delay = 0,
   }: {
-    icon: keyof typeof Ionicons.glyphMap
-    iconColor: string
-    title: string
-    subtitle: string
-    value: string
-    onPress: () => void
-    delay?: number
+    icon: keyof typeof Ionicons.glyphMap;
+    iconColor: string;
+    title: string;
+    subtitle: string;
+    value: string;
+    onPress: () => void;
+    delay?: number;
   }) => (
     <Animated.View entering={FadeInDown.delay(delay).springify()}>
       <TouchableOpacity
@@ -85,15 +98,25 @@ const HelpSupportScreen = () => {
             <Ionicons name={icon} size={24} color={iconColor} />
           </View>
           <View className="flex-1">
-            <Text className="text-base font-semibold text-foreground">{title}</Text>
-            <Text className="text-xs text-muted-foreground mt-0.5">{subtitle}</Text>
-            <Text className="text-sm font-medium text-primary mt-1">{value}</Text>
+            <Text className="text-base font-semibold text-foreground">
+              {title}
+            </Text>
+            <Text className="text-xs text-muted-foreground mt-0.5">
+              {subtitle}
+            </Text>
+            <Text className="text-sm font-medium text-primary mt-1">
+              {value}
+            </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.mutedForeground} />
+          <Ionicons
+            name="chevron-forward"
+            size={20}
+            color={colors.mutedForeground}
+          />
         </View>
       </TouchableOpacity>
     </Animated.View>
-  )
+  );
 
   return (
     <SafeAreaView className={`flex-1 ${theme} bg-background`}>
@@ -108,7 +131,9 @@ const HelpSupportScreen = () => {
         >
           <Ionicons name="arrow-back" size={20} color={colors.foreground} />
         </TouchableOpacity>
-        <Text className="text-xl font-semibold text-foreground">Help & Support</Text>
+        <Text className="text-xl font-semibold text-foreground">
+          Help & Support
+        </Text>
       </Animated.View>
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
@@ -119,9 +144,11 @@ const HelpSupportScreen = () => {
             className="mb-8 overflow-hidden rounded-3xl"
           >
             <LinearGradient
-              colors={theme === 'dark'
-                ? ['rgba(99, 102, 241, 0.15)', 'rgba(139, 92, 246, 0.1)']
-                : ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']}
+              colors={
+                theme === "dark"
+                  ? ["rgba(99, 102, 241, 0.15)", "rgba(139, 92, 246, 0.1)"]
+                  : ["rgba(99, 102, 241, 0.1)", "rgba(139, 92, 246, 0.05)"]
+              }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               className="p-6"
@@ -129,13 +156,18 @@ const HelpSupportScreen = () => {
             >
               <View className="items-center">
                 <View className="w-16 h-16 rounded-full bg-primary/20 items-center justify-center mb-4">
-                  <Ionicons name="headset-outline" size={32} color={colors.primary} />
+                  <Ionicons
+                    name="headset-outline"
+                    size={32}
+                    color={colors.primary}
+                  />
                 </View>
                 <Text className="text-xl font-bold text-foreground text-center mb-2">
-                  We're Here to Help
+                  We`re Here to Help
                 </Text>
                 <Text className="text-sm text-muted-foreground text-center leading-5">
-                  Have questions or need assistance? Our support team is ready to help you.
+                  Have questions or need assistance? Our support team is ready
+                  to help you.
                 </Text>
               </View>
             </LinearGradient>
@@ -215,11 +247,18 @@ const HelpSupportScreen = () => {
             entering={FadeInDown.delay(600).springify()}
             className="mt-6 rounded-xl bg-muted/20 border border-border/30 p-4 flex-row"
           >
-            <Ionicons name="time-outline" size={20} color={colors.mutedForeground} />
+            <Ionicons
+              name="time-outline"
+              size={20}
+              color={colors.mutedForeground}
+            />
             <View className="ml-3 flex-1">
-              <Text className="text-sm font-medium text-foreground">Response Time</Text>
+              <Text className="text-sm font-medium text-foreground">
+                Response Time
+              </Text>
               <Text className="text-xs text-muted-foreground mt-1">
-                We typically respond within 24 hours during business days. For urgent matters, use WhatsApp for faster response.
+                We typically respond within 24 hours during business days. For
+                urgent matters, use WhatsApp for faster response.
               </Text>
             </View>
           </Animated.View>
@@ -236,12 +275,18 @@ const HelpSupportScreen = () => {
         </View>
       </ScrollView>
     </SafeAreaView>
-  )
-}
+  );
+};
 
-const FAQItem = ({ question, answer }: { question: string; answer: string }) => {
-  const [expanded, setExpanded] = React.useState(false)
-  const { colors } = useThemedColors()
+const FAQItem = ({
+  question,
+  answer,
+}: {
+  question: string;
+  answer: string;
+}) => {
+  const [expanded, setExpanded] = React.useState(false);
+  const { colors } = useThemedColors();
 
   return (
     <TouchableOpacity
@@ -250,9 +295,11 @@ const FAQItem = ({ question, answer }: { question: string; answer: string }) => 
       className="p-4"
     >
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-medium text-foreground flex-1 pr-4">{question}</Text>
+        <Text className="text-sm font-medium text-foreground flex-1 pr-4">
+          {question}
+        </Text>
         <Ionicons
-          name={expanded ? 'chevron-up' : 'chevron-down'}
+          name={expanded ? "chevron-up" : "chevron-down"}
           size={18}
           color={colors.mutedForeground}
         />
@@ -263,7 +310,7 @@ const FAQItem = ({ question, answer }: { question: string; answer: string }) => 
         </Text>
       )}
     </TouchableOpacity>
-  )
-}
+  );
+};
 
-export default HelpSupportScreen
+export default HelpSupportScreen;

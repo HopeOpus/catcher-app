@@ -105,7 +105,7 @@ const PrivacyPolicyScreen = () => {
           {/* Public Registry */}
           <View className="mb-6 rounded-xl bg-amber-500/10 border border-amber-500/20 px-4 py-4">
             <View className="flex-row items-start">
-              <Ionicons name="eye-outline" size={20} color={colors.amber || '#f59e0b'} style={{ marginTop: 2 }} />
+              <Ionicons name="eye-outline" size={20} color={'#f59e0b'} style={{ marginTop: 2 }} />
               <View className="ml-3 flex-1">
                 <Text className="text-sm font-semibold text-foreground mb-1">
                   Public Registry Information

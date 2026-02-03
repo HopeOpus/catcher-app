@@ -1,52 +1,50 @@
-import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useThemedColors } from "@/hooks/useThemedColors";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  View,
+  ActivityIndicator,
+  Dimensions,
+  FlatList,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
   Text,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  ActivityIndicator,
-  Keyboard,
-  Linking,
-  Dimensions,
-  Modal,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useThemedColors } from '@/hooks/useThemedColors';
+  View,
+} from "react-native";
 import Animated, {
-  FadeInDown,
   FadeIn,
-  FadeOut,
+  FadeInDown,
   Layout,
-  useSharedValue,
-  withTiming,
-  withRepeat,
-  withSpring,
-  withSequence,
   useAnimatedStyle,
-  interpolate,
-  Extrapolation,
-  SlideInRight,
-  SlideOutRight,
-} from 'react-native-reanimated';
-import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useSearchRegistry } from '@/services/api-hooks';
-import { RegistrySearchPayload } from '@/services/api';
-import { Tables, Enums } from '@/types/supabase';
+import { RegistrySearchPayload } from "@/services/api";
+import { useSearchRegistry } from "@/services/api-hooks";
+import { Enums, Tables } from "@/types/supabase";
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const MIN_QUERY_LENGTH = 3;
 const LIMIT = 20;
 
-type ItemRow = Tables<'items'> & {
+type ItemRow = Tables<"items"> & {
   owner_avatar_url?: string | null;
   next_of_kin_name?: string | null;
   next_of_kin_phone?: string | null;
@@ -56,26 +54,50 @@ type ItemRow = Tables<'items'> & {
   registrar_phone?: string | null;
 };
 
-type FilterStatus = 'all' | Enums<'item_status'>;
+type FilterStatus = "all" | Enums<"item_status">;
 
-const STATUS_FILTERS: Array<{
+const STATUS_FILTERS: {
   label: string;
   value: FilterStatus;
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   bgColor: string;
-}> = [
-  { label: 'All Items', value: 'all', icon: 'layers-outline', color: '#6366f1', bgColor: 'rgba(99, 102, 241, 0.1)' },
-  { label: 'Safe', value: 'safe', icon: 'shield-checkmark', color: '#10b981', bgColor: 'rgba(16, 185, 129, 0.1)' },
-  { label: 'Stolen', value: 'stolen', icon: 'warning', color: '#ef4444', bgColor: 'rgba(239, 68, 68, 0.1)' },
-  { label: 'Unknown', value: 'unknown', icon: 'help-circle', color: '#f59e0b', bgColor: 'rgba(245, 158, 11, 0.1)' },
+}[] = [
+  {
+    label: "All Items",
+    value: "all",
+    icon: "layers-outline",
+    color: "#6366f1",
+    bgColor: "rgba(99, 102, 241, 0.1)",
+  },
+  {
+    label: "Safe",
+    value: "safe",
+    icon: "shield-checkmark",
+    color: "#10b981",
+    bgColor: "rgba(16, 185, 129, 0.1)",
+  },
+  {
+    label: "Stolen",
+    value: "stolen",
+    icon: "warning",
+    color: "#ef4444",
+    bgColor: "rgba(239, 68, 68, 0.1)",
+  },
+  {
+    label: "Unknown",
+    value: "unknown",
+    icon: "help-circle",
+    color: "#f59e0b",
+    bgColor: "rgba(245, 158, 11, 0.1)",
+  },
 ];
 
 const QUICK_SEARCHES = [
-  { label: 'iPhone', icon: 'phone-portrait-outline' },
-  { label: 'MacBook', icon: 'laptop-outline' },
-  { label: 'Vehicle', icon: 'car-outline' },
-  { label: 'Document', icon: 'document-outline' },
+  { label: "iPhone", icon: "phone-portrait-outline" },
+  { label: "MacBook", icon: "laptop-outline" },
+  { label: "Vehicle", icon: "car-outline" },
+  { label: "Document", icon: "document-outline" },
 ];
 
 // Animated Search Icon Component
@@ -84,7 +106,11 @@ const AnimatedSearchIcon = ({ isSearching }: { isSearching: boolean }) => {
 
   useEffect(() => {
     if (isSearching) {
-      rotation.value = withRepeat(withTiming(360, { duration: 1000 }), -1, false);
+      rotation.value = withRepeat(
+        withTiming(360, { duration: 1000 }),
+        -1,
+        false,
+      );
     } else {
       rotation.value = withTiming(0, { duration: 300 });
     }
@@ -97,7 +123,7 @@ const AnimatedSearchIcon = ({ isSearching }: { isSearching: boolean }) => {
   return (
     <Animated.View style={animatedStyle}>
       <Ionicons
-        name={isSearching ? 'sync' : 'search'}
+        name={isSearching ? "sync" : "search"}
         size={20}
         color="#6366f1"
       />
@@ -106,26 +132,47 @@ const AnimatedSearchIcon = ({ isSearching }: { isSearching: boolean }) => {
 };
 
 // Status Badge Component
-const StatusBadge = ({ status, size = 'normal' }: { status: Enums<'item_status'> | null; size?: 'small' | 'normal' }) => {
+const StatusBadge = ({
+  status,
+  size = "normal",
+}: {
+  status: Enums<"item_status"> | null;
+  size?: "small" | "normal";
+}) => {
   const config = {
-    safe: { label: 'VERIFIED SAFE', icon: 'shield-checkmark', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)' },
-    stolen: { label: 'REPORTED STOLEN', icon: 'warning', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)' },
-    unknown: { label: 'UNVERIFIED', icon: 'help-circle', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)' },
+    safe: {
+      label: "VERIFIED SAFE",
+      icon: "shield-checkmark",
+      color: "#10b981",
+      bg: "rgba(16, 185, 129, 0.1)",
+    },
+    stolen: {
+      label: "REPORTED STOLEN",
+      icon: "warning",
+      color: "#ef4444",
+      bg: "rgba(239, 68, 68, 0.1)",
+    },
+    unknown: {
+      label: "UNVERIFIED",
+      icon: "help-circle",
+      color: "#f59e0b",
+      bg: "rgba(245, 158, 11, 0.1)",
+    },
   };
 
-  const s = status || 'unknown';
+  const s = status || "unknown";
   const { label, icon, color, bg } = config[s];
-  const isSmall = size === 'small';
+  const isSmall = size === "small";
 
   return (
     <View
       style={{ backgroundColor: bg, borderColor: color }}
-      className={`flex-row items-center rounded-full border ${isSmall ? 'px-2 py-0.5' : 'px-3 py-1.5'}`}
+      className={`flex-row items-center rounded-full border ${isSmall ? "px-2 py-0.5" : "px-3 py-1.5"}`}
     >
       <Ionicons name={icon as any} size={isSmall ? 10 : 12} color={color} />
       <Text
         style={{ color }}
-        className={`font-semibold ml-1 ${isSmall ? 'text-[8px]' : 'text-[10px]'} tracking-wider`}
+        className={`font-semibold ml-1 ${isSmall ? "text-[8px]" : "text-[10px]"} tracking-wider`}
       >
         {isSmall ? s.toUpperCase() : label}
       </Text>
@@ -151,7 +198,12 @@ const ImageGalleryModal = ({
   if (!visible || images.length === 0) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View className="flex-1 bg-black/95">
         <SafeAreaView className="flex-1">
           {/* Header */}
@@ -185,7 +237,7 @@ const ImageGalleryModal = ({
                   key={idx}
                   onPress={() => setCurrentIndex(idx)}
                   className={`rounded-xl overflow-hidden border-2 ${
-                    idx === currentIndex ? 'border-white' : 'border-transparent'
+                    idx === currentIndex ? "border-white" : "border-transparent"
                   }`}
                 >
                   <Image
@@ -225,10 +277,16 @@ const EmergencyContactCard = ({
         <View className="px-5 py-4 bg-amber-500/5">
           <View className="flex-row items-center mb-3">
             <LinearGradient
-              colors={['#f59e0b', '#d97706']}
+              colors={["#f59e0b", "#d97706"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
             >
               <Ionicons name="people" size={14} color="#fff" />
             </LinearGradient>
@@ -244,8 +302,12 @@ const EmergencyContactCard = ({
                   <Ionicons name="person-outline" size={16} color="#f59e0b" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Name</Text>
-                  <Text className="text-[14px] font-medium text-foreground">{item.next_of_kin_name}</Text>
+                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                    Name
+                  </Text>
+                  <Text className="text-[14px] font-medium text-foreground">
+                    {item.next_of_kin_name}
+                  </Text>
                 </View>
               </View>
             )}
@@ -258,11 +320,17 @@ const EmergencyContactCard = ({
                   <Ionicons name="call-outline" size={16} color="#f59e0b" />
                 </View>
                 <View className="flex-1">
-                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">Phone</Text>
-                  <Text className="text-[14px] font-medium text-primary">{item.next_of_kin_phone}</Text>
+                  <Text className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                    Phone
+                  </Text>
+                  <Text className="text-[14px] font-medium text-primary">
+                    {item.next_of_kin_phone}
+                  </Text>
                 </View>
                 <View className="bg-amber-500/10 px-3 py-1.5 rounded-full">
-                  <Text className="text-[10px] text-amber-600 font-semibold">TAP TO CALL</Text>
+                  <Text className="text-[10px] text-amber-600 font-semibold">
+                    TAP TO CALL
+                  </Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -287,7 +355,12 @@ const RegistrarCard = ({
   onCall: (phone: string) => void;
   onEmail: (email: string) => void;
 }) => {
-  const hasRegistrar = !!(item.registrar_name || item.registrar_nin || item.registrar_email || item.registrar_phone);
+  const hasRegistrar = !!(
+    item.registrar_name ||
+    item.registrar_nin ||
+    item.registrar_email ||
+    item.registrar_phone
+  );
 
   if (!hasRegistrar) return null;
 
@@ -305,9 +378,11 @@ const RegistrarCard = ({
     <View className="mx-4 mb-4">
       <View className="rounded-3xl overflow-hidden border border-border/20">
         <LinearGradient
-          colors={theme === 'dark'
-            ? ['rgba(16, 185, 129, 0.12)', 'rgba(5, 150, 105, 0.06)']
-            : ['rgba(16, 185, 129, 0.08)', 'rgba(5, 150, 105, 0.04)']}
+          colors={
+            theme === "dark"
+              ? ["rgba(16, 185, 129, 0.12)", "rgba(5, 150, 105, 0.06)"]
+              : ["rgba(16, 185, 129, 0.08)", "rgba(5, 150, 105, 0.04)"]
+          }
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{ padding: 20 }}
@@ -315,10 +390,16 @@ const RegistrarCard = ({
           {/* Header */}
           <View className="flex-row items-center mb-4">
             <LinearGradient
-              colors={['#10b981', '#059669']}
+              colors={["#10b981", "#059669"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 8,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
             >
               <Ionicons name="shield-checkmark" size={14} color="#fff" />
             </LinearGradient>
@@ -341,13 +422,19 @@ const RegistrarCard = ({
                   />
                 ) : (
                   <LinearGradient
-                    colors={['#10b981', '#059669']}
+                    colors={["#10b981", "#059669"]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
-                    style={{ width: 56, height: 56, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}
+                    style={{
+                      width: 56,
+                      height: 56,
+                      borderRadius: 14,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
                   >
                     <Text className="text-white text-lg font-bold">
-                      {(item.registrar_name || 'R')[0].toUpperCase()}
+                      {(item.registrar_name || "R")[0].toUpperCase()}
                     </Text>
                   </LinearGradient>
                 )}
@@ -356,14 +443,20 @@ const RegistrarCard = ({
               {/* Details */}
               <View className="flex-1">
                 {item.registrar_name && (
-                  <Text className="text-[16px] font-bold text-foreground mb-1">{item.registrar_name}</Text>
+                  <Text className="text-[16px] font-bold text-foreground mb-1">
+                    {item.registrar_name}
+                  </Text>
                 )}
                 {maskedNin && (
                   <View className="flex-row items-center">
                     <Ionicons name="card-outline" size={12} color="#10b981" />
-                    <Text className="text-[12px] text-emerald-600 ml-1.5 font-mono">{maskedNin}</Text>
+                    <Text className="text-[12px] text-emerald-600 ml-1.5 font-mono">
+                      {maskedNin}
+                    </Text>
                     <View className="bg-emerald-500/20 px-1.5 py-0.5 rounded ml-2">
-                      <Text className="text-[8px] text-emerald-600 font-bold">NIN VERIFIED</Text>
+                      <Text className="text-[8px] text-emerald-600 font-bold">
+                        NIN VERIFIED
+                      </Text>
                     </View>
                   </View>
                 )}
@@ -376,7 +469,10 @@ const RegistrarCard = ({
                 <View className="w-7 h-7 rounded-full bg-emerald-500/10 items-center justify-center mr-2">
                   <Ionicons name="mail-outline" size={14} color="#10b981" />
                 </View>
-                <Text className="text-[12px] text-muted-foreground flex-1" numberOfLines={1}>
+                <Text
+                  className="text-[12px] text-muted-foreground flex-1"
+                  numberOfLines={1}
+                >
                   {registrarEmail}
                 </Text>
               </View>
@@ -436,10 +532,10 @@ const SearchScreen = () => {
   const { theme, colors } = useThemedColors();
   const inputRef = useRef<TextInput>(null);
 
-  const [query, setQuery] = useState('');
-  const [activeQuery, setActiveQuery] = useState('');
-  const [submitted, setSubmitted] = useState('');
-  const [statusFilter, setStatusFilter] = useState<FilterStatus>('all');
+  const [query, setQuery] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
@@ -454,7 +550,7 @@ const SearchScreen = () => {
   } = useSearchRegistry();
 
   const trimmedQuery = query.trim();
-  const canSearch = trimmedQuery.replace(/\s+/g, '').length >= MIN_QUERY_LENGTH;
+  const canSearch = trimmedQuery.replace(/\s+/g, "").length >= MIN_QUERY_LENGTH;
 
   // Local accumulated results for pagination
   const [items, setItems] = useState<ItemRow[]>([]);
@@ -468,11 +564,14 @@ const SearchScreen = () => {
     () =>
       items.reduce(
         (acc, item) => {
-          const key = item.status ?? 'unknown';
+          const key = item.status ?? "unknown";
           acc[key] = (acc[key] ?? 0) + 1;
           return acc;
         },
-        { safe: 0, stolen: 0, unknown: 0 } as Record<Enums<'item_status'>, number>,
+        { safe: 0, stolen: 0, unknown: 0 } as Record<
+          Enums<"item_status">,
+          number
+        >,
       ),
     [items],
   );
@@ -492,36 +591,50 @@ const SearchScreen = () => {
       return (requestError as Error).message;
     }
     const err = searchResponse?.error;
-    if (!err) return '';
-    if (typeof err === 'string') return err;
+    if (!err) return "";
+    if (typeof err === "string") return err;
     if (Array.isArray(err)) {
-      return err.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join(', ');
+      return err
+        .map((item) => (typeof item === "string" ? item : JSON.stringify(item)))
+        .join(", ");
     }
-    if (typeof err === 'object') {
-      const { message, detail, details } = err as { message?: string; detail?: string; details?: unknown };
-      return message || detail || (details ? JSON.stringify(details) : 'Request failed');
+    if (typeof err === "object") {
+      const { message, detail, details } = err as {
+        message?: string;
+        detail?: string;
+        details?: unknown;
+      };
+      return (
+        message ||
+        detail ||
+        (details ? JSON.stringify(details) : "Request failed")
+      );
     }
-    return 'Unable to complete search. Please try again.';
+    return "Unable to complete search. Please try again.";
   }, [requestError, searchResponse]);
 
   const emptyState = submitted && !isPending && !items.length && !errorMessage;
 
   const formatDate = useCallback((iso?: string | null) => {
-    if (!iso) return '—';
+    if (!iso) return "—";
     const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    if (Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   }, []);
 
   const formatRelativeTime = useCallback((iso?: string | null) => {
-    if (!iso) return '';
+    if (!iso) return "";
     const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return '';
+    if (Number.isNaN(date.getTime())) return "";
     const now = new Date();
     const diff = now.getTime() - date.getTime();
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    if (days === 0) return 'Today';
-    if (days === 1) return 'Yesterday';
+    if (days === 0) return "Today";
+    if (days === 1) return "Yesterday";
     if (days < 7) return `${days} days ago`;
     if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
     if (days < 365) return `${Math.floor(days / 30)} months ago`;
@@ -529,17 +642,24 @@ const SearchScreen = () => {
   }, []);
 
   const performSearch = useCallback(
-    (override?: Partial<RegistrySearchPayload> & { status?: FilterStatus; category?: string | null }) => {
+    (
+      override?: Partial<RegistrySearchPayload> & {
+        status?: FilterStatus;
+        category?: string | null;
+      },
+    ) => {
       const nextQuery = (override?.query ?? trimmedQuery).trim();
       if (!nextQuery) return;
 
-      const normalizedNext = nextQuery.replace(/\s+/g, '');
+      const normalizedNext = nextQuery.replace(/\s+/g, "");
       if (normalizedNext.length < MIN_QUERY_LENGTH) return;
 
       const resolvedStatus = override?.status ?? statusFilter;
-      const resolvedCategory = override && 'category' in override ? override.category : categoryFilter;
+      const resolvedCategory =
+        override && "category" in override ? override.category : categoryFilter;
 
-      const isLoadMore = typeof override?.offset === 'number' && override.offset > 0;
+      const isLoadMore =
+        typeof override?.offset === "number" && override.offset > 0;
       const offsetToUse = override?.offset ?? 0;
 
       const payload: RegistrySearchPayload = {
@@ -548,8 +668,8 @@ const SearchScreen = () => {
         offset: offsetToUse,
       };
 
-      if (resolvedStatus && resolvedStatus !== 'all') {
-        payload.status = resolvedStatus as Enums<'item_status'>;
+      if (resolvedStatus && resolvedStatus !== "all") {
+        payload.status = resolvedStatus as Enums<"item_status">;
       }
       if (resolvedCategory) {
         payload.category = resolvedCategory;
@@ -563,10 +683,19 @@ const SearchScreen = () => {
 
       triggerSearch(payload, {
         onSuccess: (resp) => {
-          const newList = (Array.isArray(resp?.data) ? (resp.data as ItemRow[]) : []) || [];
+          const newList =
+            (Array.isArray(resp?.data) ? (resp.data as ItemRow[]) : []) || [];
           const nextVal = resp?.next;
-          const countVal = resp?.count ?? (isLoadMore ? totalCount : newList.length);
-          const parsedNext = typeof nextVal === 'number' ? nextVal : typeof nextVal === 'string' ? (Number.isNaN(parseInt(nextVal, 10)) ? null : parseInt(nextVal, 10)) : null;
+          const countVal =
+            resp?.count ?? (isLoadMore ? totalCount : newList.length);
+          const parsedNext =
+            typeof nextVal === "number"
+              ? nextVal
+              : typeof nextVal === "string"
+                ? Number.isNaN(parseInt(nextVal, 10))
+                  ? null
+                  : parseInt(nextVal, 10)
+                : null;
 
           setItems((prev) => {
             if (isLoadMore) {
@@ -591,7 +720,14 @@ const SearchScreen = () => {
         },
       });
     },
-    [trimmedQuery, statusFilter, categoryFilter, triggerSearch, totalCount, isRefreshing],
+    [
+      trimmedQuery,
+      statusFilter,
+      categoryFilter,
+      triggerSearch,
+      totalCount,
+      isRefreshing,
+    ],
   );
 
   const handlePrimarySearch = useCallback(() => {
@@ -650,20 +786,24 @@ const SearchScreen = () => {
       const gallery: string[] = item.images?.length
         ? item.images.slice(0, 6)
         : item.image_url
-        ? [item.image_url]
-        : [];
+          ? [item.image_url]
+          : [];
 
       return (
         <Animated.View
-          entering={FadeInDown.delay(index * 50).springify().damping(18)}
+          entering={FadeInDown.delay(index * 50)
+            .springify()
+            .damping(18)}
           layout={Layout.springify().damping(20)}
           className="mb-4"
         >
           <Pressable
-            onPress={() => setExpanded((prev) => (prev === item.id ? null : item.id))}
+            onPress={() =>
+              setExpanded((prev) => (prev === item.id ? null : item.id))
+            }
             className="rounded-3xl border border-border/30 bg-card overflow-hidden"
             style={{
-              shadowColor: '#000',
+              shadowColor: "#000",
               shadowOffset: { width: 0, height: 2 },
               shadowOpacity: 0.05,
               shadowRadius: 8,
@@ -687,19 +827,28 @@ const SearchScreen = () => {
                     />
                     {gallery.length > 1 && (
                       <View className="absolute bottom-1 right-1 bg-black/70 px-1.5 py-0.5 rounded-md">
-                        <Text className="text-white text-[9px] font-semibold">+{gallery.length - 1}</Text>
+                        <Text className="text-white text-[9px] font-semibold">
+                          +{gallery.length - 1}
+                        </Text>
                       </View>
                     )}
                   </TouchableOpacity>
                 ) : (
                   <View className="w-[72px] h-[72px] rounded-2xl bg-muted/30 items-center justify-center mr-4">
-                    <Ionicons name="cube-outline" size={28} color={colors.mutedForeground} />
+                    <Ionicons
+                      name="cube-outline"
+                      size={28}
+                      color={colors.mutedForeground}
+                    />
                   </View>
                 )}
 
                 {/* Info */}
                 <View className="flex-1">
-                  <Text className="text-[15px] font-bold text-foreground mb-1" numberOfLines={1}>
+                  <Text
+                    className="text-[15px] font-bold text-foreground mb-1"
+                    numberOfLines={1}
+                  >
                     {item.name}
                   </Text>
                   <View className="flex-row items-center mb-2">
@@ -713,7 +862,9 @@ const SearchScreen = () => {
                     <StatusBadge status={item.status} size="small" />
                     {item.category && (
                       <View className="bg-primary/10 px-2 py-0.5 rounded-full">
-                        <Text className="text-[9px] text-primary font-medium">{item.category}</Text>
+                        <Text className="text-[9px] text-primary font-medium">
+                          {item.category}
+                        </Text>
                       </View>
                     )}
                   </View>
@@ -721,15 +872,17 @@ const SearchScreen = () => {
 
                 {/* Expand Button */}
                 <TouchableOpacity
-                  onPress={() => setExpanded((prev) => (prev === item.id ? null : item.id))}
+                  onPress={() =>
+                    setExpanded((prev) => (prev === item.id ? null : item.id))
+                  }
                   className={`w-10 h-10 rounded-2xl items-center justify-center ${
-                    isOpen ? 'bg-primary' : 'bg-muted/30'
+                    isOpen ? "bg-primary" : "bg-muted/30"
                   }`}
                 >
                   <Ionicons
-                    name={isOpen ? 'chevron-up' : 'chevron-down'}
+                    name={isOpen ? "chevron-up" : "chevron-down"}
                     size={20}
-                    color={isOpen ? '#fff' : colors.mutedForeground}
+                    color={isOpen ? "#fff" : colors.mutedForeground}
                   />
                 </TouchableOpacity>
               </View>
@@ -737,15 +890,26 @@ const SearchScreen = () => {
               {/* Quick Stats Bar */}
               <View className="flex-row items-center mt-4 pt-4 border-t border-border/20">
                 <View className="flex-row items-center mr-4">
-                  <Ionicons name="calendar-outline" size={12} color={colors.mutedForeground} />
+                  <Ionicons
+                    name="calendar-outline"
+                    size={12}
+                    color={colors.mutedForeground}
+                  />
                   <Text className="text-[11px] text-muted-foreground ml-1">
                     {formatRelativeTime(item.created_at)}
                   </Text>
                 </View>
                 {item.owner && (
                   <View className="flex-row items-center">
-                    <Ionicons name="person-outline" size={12} color={colors.mutedForeground} />
-                    <Text className="text-[11px] text-muted-foreground ml-1" numberOfLines={1}>
+                    <Ionicons
+                      name="person-outline"
+                      size={12}
+                      color={colors.mutedForeground}
+                    />
+                    <Text
+                      className="text-[11px] text-muted-foreground ml-1"
+                      numberOfLines={1}
+                    >
                       {item.owner}
                     </Text>
                   </View>
@@ -760,20 +924,21 @@ const SearchScreen = () => {
                 <View
                   className="mx-4 mb-4 rounded-2xl p-4"
                   style={{
-                    backgroundColor: item.status === 'safe'
-                      ? 'rgba(16, 185, 129, 0.1)'
-                      : item.status === 'stolen'
-                      ? 'rgba(239, 68, 68, 0.1)'
-                      : 'rgba(245, 158, 11, 0.1)',
+                    backgroundColor:
+                      item.status === "safe"
+                        ? "rgba(16, 185, 129, 0.1)"
+                        : item.status === "stolen"
+                          ? "rgba(239, 68, 68, 0.1)"
+                          : "rgba(245, 158, 11, 0.1)",
                   }}
                 >
                   <StatusBadge status={item.status} />
                   <Text className="text-[12px] text-foreground/70 mt-2 leading-5">
-                    {item.status === 'safe'
-                      ? 'This item has been verified and is registered as safe in the Catcher database.'
-                      : item.status === 'stolen'
-                      ? 'Warning: This item has been reported as stolen. Exercise caution and verify ownership.'
-                      : 'This item\'s status has not been verified. Proceed with caution.'}
+                    {item.status === "safe"
+                      ? "This item has been verified and is registered as safe in the Catcher database."
+                      : item.status === "stolen"
+                        ? "Warning: This item has been reported as stolen. Exercise caution and verify ownership."
+                        : "This item's status has not been verified. Proceed with caution."}
                   </Text>
                 </View>
 
@@ -842,22 +1007,38 @@ const SearchScreen = () => {
                   </Text>
                   <View className="flex-row flex-wrap gap-y-3">
                     <View className="w-1/2">
-                      <Text className="text-[10px] text-muted-foreground mb-0.5">Registered</Text>
-                      <Text className="text-[12px] text-foreground font-medium">{formatDate(item.created_at)}</Text>
+                      <Text className="text-[10px] text-muted-foreground mb-0.5">
+                        Registered
+                      </Text>
+                      <Text className="text-[12px] text-foreground font-medium">
+                        {formatDate(item.created_at)}
+                      </Text>
                     </View>
                     <View className="w-1/2">
-                      <Text className="text-[10px] text-muted-foreground mb-0.5">Last Updated</Text>
-                      <Text className="text-[12px] text-foreground font-medium">{formatDate(item.updated_at)}</Text>
+                      <Text className="text-[10px] text-muted-foreground mb-0.5">
+                        Last Updated
+                      </Text>
+                      <Text className="text-[12px] text-foreground font-medium">
+                        {formatDate(item.updated_at)}
+                      </Text>
                     </View>
                     {item.category && (
                       <View className="w-1/2">
-                        <Text className="text-[10px] text-muted-foreground mb-0.5">Category</Text>
-                        <Text className="text-[12px] text-foreground font-medium">{item.category}</Text>
+                        <Text className="text-[10px] text-muted-foreground mb-0.5">
+                          Category
+                        </Text>
+                        <Text className="text-[12px] text-foreground font-medium">
+                          {item.category}
+                        </Text>
                       </View>
                     )}
                     <View className="w-1/2">
-                      <Text className="text-[10px] text-muted-foreground mb-0.5">Registry ID</Text>
-                      <Text className="text-[10px] text-foreground font-mono">{item.id.slice(0, 12)}...</Text>
+                      <Text className="text-[10px] text-muted-foreground mb-0.5">
+                        Registry ID
+                      </Text>
+                      <Text className="text-[10px] text-foreground font-mono">
+                        {item.id.slice(0, 12)}...
+                      </Text>
                     </View>
                   </View>
                 </View>
@@ -867,35 +1048,59 @@ const SearchScreen = () => {
         </Animated.View>
       );
     },
-    [expanded, colors, theme, formatDate, formatRelativeTime, handleCall, handleEmail, openGallery],
+    [
+      expanded,
+      colors,
+      theme,
+      formatDate,
+      formatRelativeTime,
+      handleCall,
+      handleEmail,
+      openGallery,
+    ],
   );
 
   // Empty State Component
   const EmptyState = () => (
-    <Animated.View entering={FadeIn.delay(200)} className="items-center py-16 px-8">
+    <Animated.View
+      entering={FadeIn.delay(200)}
+      className="items-center py-16 px-8"
+    >
       <LinearGradient
-        colors={['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']}
+        colors={["rgba(99, 102, 241, 0.1)", "rgba(139, 92, 246, 0.05)"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={{ width: 120, height: 120, borderRadius: 60, alignItems: 'center', justifyContent: 'center', marginBottom: 24 }}
+        style={{
+          width: 120,
+          height: 120,
+          borderRadius: 60,
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 24,
+        }}
       >
         <Ionicons name="search-outline" size={48} color={colors.primary} />
       </LinearGradient>
-      <Text className="text-xl font-bold text-foreground mb-2">No Results Found</Text>
+      <Text className="text-xl font-bold text-foreground mb-2">
+        No Results Found
+      </Text>
       <Text className="text-sm text-muted-foreground text-center leading-5 mb-6">
-        We couldn't find any items matching "{submitted}". Try adjusting your search or filters.
+        We couldn`t find any items matching `{submitted}`. Try adjusting your
+        search or filters.
       </Text>
       <View className="flex-row gap-3">
         <TouchableOpacity
           onPress={() => {
-            setQuery('');
-            setSubmitted('');
+            setQuery("");
+            setSubmitted("");
             setItems([]);
             inputRef.current?.focus();
           }}
           className="bg-primary px-6 py-3 rounded-2xl"
         >
-          <Text className="text-primary-foreground font-semibold">New Search</Text>
+          <Text className="text-primary-foreground font-semibold">
+            New Search
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => setShowFilters(true)}
@@ -909,14 +1114,21 @@ const SearchScreen = () => {
 
   // Error State Component
   const ErrorState = () => (
-    <Animated.View entering={FadeIn} className="mx-4 rounded-3xl bg-destructive/10 border border-destructive/30 p-6">
+    <Animated.View
+      entering={FadeIn}
+      className="mx-4 rounded-3xl bg-destructive/10 border border-destructive/30 p-6"
+    >
       <View className="flex-row items-start">
         <View className="w-12 h-12 rounded-2xl bg-destructive/20 items-center justify-center mr-4">
           <Ionicons name="alert-circle" size={24} color={colors.destructive} />
         </View>
         <View className="flex-1">
-          <Text className="text-base font-bold text-destructive mb-1">Search Failed</Text>
-          <Text className="text-sm text-destructive/80 leading-5">{errorMessage}</Text>
+          <Text className="text-base font-bold text-destructive mb-1">
+            Search Failed
+          </Text>
+          <Text className="text-sm text-destructive/80 leading-5">
+            {errorMessage}
+          </Text>
         </View>
       </View>
       <TouchableOpacity
@@ -964,8 +1176,10 @@ const SearchScreen = () => {
       >
         <View className="flex-1" />
         <Pressable onPress={() => {}}>
-          <View className={`${theme} bg-background rounded-t-[32px] overflow-hidden`}>
-            <SafeAreaView edges={['bottom']}>
+          <View
+            className={`${theme} bg-background rounded-t-[32px] overflow-hidden`}
+          >
+            <SafeAreaView edges={["bottom"]}>
               {/* Handle */}
               <View className="items-center py-4">
                 <View className="w-12 h-1 rounded-full bg-muted" />
@@ -973,7 +1187,9 @@ const SearchScreen = () => {
 
               {/* Header */}
               <View className="flex-row items-center justify-between px-6 pb-4">
-                <Text className="text-xl font-bold text-foreground">Filters</Text>
+                <Text className="text-xl font-bold text-foreground">
+                  Filters
+                </Text>
                 <TouchableOpacity
                   onPress={() => setShowFilters(false)}
                   className="w-10 h-10 rounded-full bg-muted/30 items-center justify-center"
@@ -995,22 +1211,33 @@ const SearchScreen = () => {
                         key={filter.value}
                         onPress={() => handleStatusFilter(filter.value)}
                         className={`flex-row items-center p-4 rounded-2xl border ${
-                          isActive ? 'border-primary bg-primary/10' : 'border-border/30 bg-card'
+                          isActive
+                            ? "border-primary bg-primary/10"
+                            : "border-border/30 bg-card"
                         }`}
                       >
                         <View
                           style={{ backgroundColor: filter.bgColor }}
                           className="w-12 h-12 rounded-xl items-center justify-center mr-4"
                         >
-                          <Ionicons name={filter.icon} size={24} color={filter.color} />
+                          <Ionicons
+                            name={filter.icon}
+                            size={24}
+                            color={filter.color}
+                          />
                         </View>
                         <View className="flex-1">
-                          <Text className={`font-semibold ${isActive ? 'text-primary' : 'text-foreground'}`}>
+                          <Text
+                            className={`font-semibold ${isActive ? "text-primary" : "text-foreground"}`}
+                          >
                             {filter.label}
                           </Text>
-                          {filter.value !== 'all' && items.length > 0 && (
+                          {filter.value !== "all" && items.length > 0 && (
                             <Text className="text-[12px] text-muted-foreground mt-0.5">
-                              {statusBreakdown[filter.value as keyof typeof statusBreakdown] || 0} items
+                              {statusBreakdown[
+                                filter.value as keyof typeof statusBreakdown
+                              ] || 0}{" "}
+                              items
                             </Text>
                           )}
                         </View>
@@ -1035,22 +1262,34 @@ const SearchScreen = () => {
                     <TouchableOpacity
                       onPress={() => handleCategoryFilter(null)}
                       className={`px-4 py-2 rounded-full border ${
-                        !categoryFilter ? 'border-primary bg-primary/10' : 'border-border/30 bg-card'
+                        !categoryFilter
+                          ? "border-primary bg-primary/10"
+                          : "border-border/30 bg-card"
                       }`}
                     >
-                      <Text className={`text-sm ${!categoryFilter ? 'text-primary font-semibold' : 'text-foreground'}`}>
+                      <Text
+                        className={`text-sm ${!categoryFilter ? "text-primary font-semibold" : "text-foreground"}`}
+                      >
                         All Categories
                       </Text>
                     </TouchableOpacity>
                     {derivedCategories.map((cat) => (
                       <TouchableOpacity
                         key={cat}
-                        onPress={() => handleCategoryFilter(categoryFilter === cat ? null : cat)}
+                        onPress={() =>
+                          handleCategoryFilter(
+                            categoryFilter === cat ? null : cat,
+                          )
+                        }
                         className={`px-4 py-2 rounded-full border ${
-                          categoryFilter === cat ? 'border-primary bg-primary/10' : 'border-border/30 bg-card'
+                          categoryFilter === cat
+                            ? "border-primary bg-primary/10"
+                            : "border-border/30 bg-card"
                         }`}
                       >
-                        <Text className={`text-sm ${categoryFilter === cat ? 'text-primary font-semibold' : 'text-foreground'}`}>
+                        <Text
+                          className={`text-sm ${categoryFilter === cat ? "text-primary font-semibold" : "text-foreground"}`}
+                        >
                           {cat}
                         </Text>
                       </TouchableOpacity>
@@ -1066,15 +1305,22 @@ const SearchScreen = () => {
   );
 
   return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={['top']}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} className="flex-1">
+    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={["top"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1"
+      >
         <FlatList
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderResult}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 100 }}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingTop: 8,
+            paddingBottom: 100,
+          }}
           onEndReachedThreshold={0.4}
           onEndReached={handleLoadMore}
           onScrollBeginDrag={Keyboard.dismiss}
@@ -1093,9 +1339,11 @@ const SearchScreen = () => {
                 className="mb-6"
               >
                 <LinearGradient
-                  colors={theme === 'dark'
-                    ? ['rgba(99, 102, 241, 0.15)', 'rgba(139, 92, 246, 0.08)']
-                    : ['rgba(99, 102, 241, 0.12)', 'rgba(139, 92, 246, 0.06)']}
+                  colors={
+                    theme === "dark"
+                      ? ["rgba(99, 102, 241, 0.15)", "rgba(139, 92, 246, 0.08)"]
+                      : ["rgba(99, 102, 241, 0.12)", "rgba(139, 92, 246, 0.06)"]
+                  }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   className="rounded-[32px] overflow-hidden"
@@ -1103,7 +1351,11 @@ const SearchScreen = () => {
                 >
                   <View className="flex-row items-center mb-3">
                     <View className="w-10 h-10 rounded-2xl bg-primary/20 items-center justify-center mr-3">
-                      <Ionicons name="shield-checkmark" size={20} color={colors.primary} />
+                      <Ionicons
+                        name="shield-checkmark"
+                        size={20}
+                        color={colors.primary}
+                      />
                     </View>
                     <Text className="text-[11px] uppercase tracking-[3px] text-primary font-semibold">
                       Registry Search
@@ -1113,7 +1365,8 @@ const SearchScreen = () => {
                     Verify Before You Buy
                   </Text>
                   <Text className="text-[13px] text-muted-foreground leading-5">
-                    Search the Catcher database to verify ownership and check if an item has been reported stolen.
+                    Search the Catcher database to verify ownership and check if
+                    an item has been reported stolen.
                   </Text>
                 </LinearGradient>
               </Animated.View>
@@ -1140,10 +1393,14 @@ const SearchScreen = () => {
                     />
                     {query.length > 0 && (
                       <TouchableOpacity
-                        onPress={() => setQuery('')}
+                        onPress={() => setQuery("")}
                         className="w-8 h-8 items-center justify-center"
                       >
-                        <Ionicons name="close-circle" size={20} color={colors.mutedForeground} />
+                        <Ionicons
+                          name="close-circle"
+                          size={20}
+                          color={colors.mutedForeground}
+                        />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -1151,13 +1408,17 @@ const SearchScreen = () => {
                     onPress={handlePrimarySearch}
                     disabled={!canSearch || isPending}
                     className={`h-14 px-6 rounded-2xl items-center justify-center ${
-                      canSearch && !isPending ? 'bg-primary' : 'bg-muted/50'
+                      canSearch && !isPending ? "bg-primary" : "bg-muted/50"
                     }`}
                   >
                     {isPending ? (
                       <ActivityIndicator size="small" color="#fff" />
                     ) : (
-                      <Ionicons name="arrow-forward" size={22} color={canSearch ? '#fff' : colors.mutedForeground} />
+                      <Ionicons
+                        name="arrow-forward"
+                        size={22}
+                        color={canSearch ? "#fff" : colors.mutedForeground}
+                      />
                     )}
                   </TouchableOpacity>
                 </View>
@@ -1165,7 +1426,8 @@ const SearchScreen = () => {
                 {/* Character Count */}
                 {query.length > 0 && query.length < MIN_QUERY_LENGTH && (
                   <Text className="text-[11px] text-muted-foreground mt-2 ml-1">
-                    {MIN_QUERY_LENGTH - query.replace(/\s+/g, '').length} more characters needed
+                    {MIN_QUERY_LENGTH - query.replace(/\s+/g, "").length} more
+                    characters needed
                   </Text>
                 )}
               </Animated.View>
@@ -1189,8 +1451,14 @@ const SearchScreen = () => {
                         }}
                         className="flex-row items-center bg-card border border-border/30 rounded-2xl px-4 py-2.5"
                       >
-                        <Ionicons name={item.icon as any} size={16} color={colors.mutedForeground} />
-                        <Text className="text-[13px] text-foreground ml-2">{item.label}</Text>
+                        <Ionicons
+                          name={item.icon as any}
+                          size={16}
+                          color={colors.mutedForeground}
+                        />
+                        <Text className="text-[13px] text-foreground ml-2">
+                          {item.label}
+                        </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -1205,20 +1473,26 @@ const SearchScreen = () => {
                 >
                   <View>
                     <Text className="text-lg font-bold text-foreground">
-                      {totalMatches} Result{totalMatches !== 1 ? 's' : ''}
+                      {totalMatches} Result{totalMatches !== 1 ? "s" : ""}
                     </Text>
                     <Text className="text-[12px] text-muted-foreground">
-                      for "{submitted}"
-                      {statusFilter !== 'all' && ` • ${statusFilter}`}
+                      for `{submitted}`
+                      {statusFilter !== "all" && ` • ${statusFilter}`}
                     </Text>
                   </View>
                   <TouchableOpacity
                     onPress={() => setShowFilters(true)}
                     className="flex-row items-center bg-card border border-border/30 rounded-2xl px-4 py-2.5"
                   >
-                    <Ionicons name="options-outline" size={18} color={colors.foreground} />
-                    <Text className="text-[13px] text-foreground ml-2 font-medium">Filters</Text>
-                    {(statusFilter !== 'all' || categoryFilter) && (
+                    <Ionicons
+                      name="options-outline"
+                      size={18}
+                      color={colors.foreground}
+                    />
+                    <Text className="text-[13px] text-foreground ml-2 font-medium">
+                      Filters
+                    </Text>
+                    {(statusFilter !== "all" || categoryFilter) && (
                       <View className="w-2 h-2 rounded-full bg-primary ml-2" />
                     )}
                   </TouchableOpacity>
@@ -1241,12 +1515,16 @@ const SearchScreen = () => {
                 {isPending && !isRefreshing ? (
                   <View className="flex-row items-center">
                     <ActivityIndicator size="small" color={colors.primary} />
-                    <Text className="text-[12px] text-muted-foreground ml-2">Loading more...</Text>
+                    <Text className="text-[12px] text-muted-foreground ml-2">
+                      Loading more...
+                    </Text>
                   </View>
                 ) : nextOffset == null ? (
                   <View className="items-center">
                     <View className="w-12 h-1 rounded-full bg-muted/30 mb-3" />
-                    <Text className="text-[12px] text-muted-foreground">End of results</Text>
+                    <Text className="text-[12px] text-muted-foreground">
+                      End of results
+                    </Text>
                   </View>
                 ) : null}
               </View>

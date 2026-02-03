@@ -1,36 +1,34 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import StackHeader from "@/components/header.stack";
+import { useThemedColors } from "@/hooks/useThemedColors";
+import { useInfiniteItems } from "@/services/api-hooks";
+import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  FlatList,
-  RefreshControl,
-  TextInput,
-  Pressable,
-  Image,
-  TouchableOpacity,
   Dimensions,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
-import { useThemedColors } from '@/hooks/useThemedColors';
-import { useInfiniteItems } from '@/services/api-hooks';
-import StackHeader from '@/components/header.stack';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
+  FlatList,
+  Image,
+  Pressable,
+  RefreshControl,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
   FadeInUp,
   SlideInRight,
-  useSharedValue,
   useAnimatedStyle,
-  withSpring,
-  withTiming,
-  Easing,
-} from 'react-native-reanimated';
+  useSharedValue,
+  withSpring
+} from "react-native-reanimated";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const PAGE_SIZE = 20;
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -39,31 +37,31 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 // ============================================================================
 const statusConfig = {
   safe: {
-    label: 'Safe',
-    bg: 'bg-emerald-500/10',
-    border: 'border-emerald-500/30',
-    text: 'text-emerald-600',
-    icon: 'shield-checkmark' as const,
-    iconColor: '#10b981',
-    gradient: ['#059669', '#10b981'] as [string, string],
+    label: "Safe",
+    bg: "bg-emerald-500/10",
+    border: "border-emerald-500/30",
+    text: "text-emerald-600",
+    icon: "shield-checkmark" as const,
+    iconColor: "#10b981",
+    gradient: ["#059669", "#10b981"] as [string, string],
   },
   stolen: {
-    label: 'Stolen',
-    bg: 'bg-red-500/10',
-    border: 'border-red-500/30',
-    text: 'text-red-600',
-    icon: 'alert-circle' as const,
-    iconColor: '#ef4444',
-    gradient: ['#dc2626', '#ef4444'] as [string, string],
+    label: "Stolen",
+    bg: "bg-red-500/10",
+    border: "border-red-500/30",
+    text: "text-red-600",
+    icon: "alert-circle" as const,
+    iconColor: "#ef4444",
+    gradient: ["#dc2626", "#ef4444"] as [string, string],
   },
   unknown: {
-    label: 'Unknown',
-    bg: 'bg-amber-500/10',
-    border: 'border-amber-500/30',
-    text: 'text-amber-600',
-    icon: 'help-circle' as const,
-    iconColor: '#f59e0b',
-    gradient: ['#d97706', '#f59e0b'] as [string, string],
+    label: "Unknown",
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/30",
+    text: "text-amber-600",
+    icon: "help-circle" as const,
+    iconColor: "#f59e0b",
+    gradient: ["#d97706", "#f59e0b"] as [string, string],
   },
 };
 
@@ -102,15 +100,15 @@ const AnimatedSearchBar: React.FC<{
     >
       <View
         className={`rounded-2xl overflow-hidden border ${
-          isFocused ? 'border-primary/50' : 'border-border/30'
+          isFocused ? "border-primary/50" : "border-border/30"
         }`}
       >
         <BlurView
-          intensity={theme === 'dark' ? 20 : 40}
-          tint={theme === 'dark' ? 'dark' : 'light'}
+          intensity={theme === "dark" ? 20 : 40}
+          tint={theme === "dark" ? "dark" : "light"}
           style={{
-            flexDirection: 'row',
-            alignItems: 'center',
+            flexDirection: "row",
+            alignItems: "center",
             paddingHorizontal: 16,
             paddingVertical: 4,
           }}
@@ -133,7 +131,9 @@ const AnimatedSearchBar: React.FC<{
               onPress={onClear}
               className="px-3 py-1.5 rounded-lg bg-muted/50"
             >
-              <Text className="text-[11px] font-medium text-muted-foreground">Clear</Text>
+              <Text className="text-[11px] font-medium text-muted-foreground">
+                Clear
+              </Text>
             </TouchableOpacity>
           )}
         </BlurView>
@@ -146,21 +146,21 @@ const AnimatedSearchBar: React.FC<{
 // STATUS FILTER CHIPS
 // ============================================================================
 const StatusFilterChips: React.FC<{
-  selected: 'all' | 'safe' | 'stolen' | 'unknown';
-  onSelect: (status: 'all' | 'safe' | 'stolen' | 'unknown') => void;
+  selected: "all" | "safe" | "stolen" | "unknown";
+  onSelect: (status: "all" | "safe" | "stolen" | "unknown") => void;
   theme: string;
   colors: any;
 }> = ({ selected, onSelect, theme, colors }) => {
-  const chips: Array<{
-    key: 'all' | 'safe' | 'stolen' | 'unknown';
+  const chips: {
+    key: "all" | "safe" | "stolen" | "unknown";
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
     color: string;
-  }> = [
-    { key: 'all', label: 'All', icon: 'apps', color: colors.primary },
-    { key: 'safe', label: 'Safe', icon: 'shield-checkmark', color: '#10b981' },
-    { key: 'stolen', label: 'Stolen', icon: 'alert-circle', color: '#ef4444' },
-    { key: 'unknown', label: 'Unknown', icon: 'help-circle', color: '#f59e0b' },
+  }[] = [
+    { key: "all", label: "All", icon: "apps", color: colors.primary },
+    { key: "safe", label: "Safe", icon: "shield-checkmark", color: "#10b981" },
+    { key: "stolen", label: "Stolen", icon: "alert-circle", color: "#ef4444" },
+    { key: "unknown", label: "Unknown", icon: "help-circle", color: "#f59e0b" },
   ];
 
   return (
@@ -180,13 +180,13 @@ const StatusFilterChips: React.FC<{
             {isSelected ? (
               <LinearGradient
                 colors={
-                  chip.key === 'all'
-                    ? ['#6366f1', '#8b5cf6']
-                    : chip.key === 'safe'
-                    ? ['#059669', '#10b981']
-                    : chip.key === 'stolen'
-                    ? ['#dc2626', '#ef4444']
-                    : ['#d97706', '#f59e0b']
+                  chip.key === "all"
+                    ? ["#6366f1", "#8b5cf6"]
+                    : chip.key === "safe"
+                      ? ["#059669", "#10b981"]
+                      : chip.key === "stolen"
+                        ? ["#dc2626", "#ef4444"]
+                        : ["#d97706", "#f59e0b"]
                 }
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
@@ -194,9 +194,9 @@ const StatusFilterChips: React.FC<{
                   paddingVertical: 10,
                   paddingHorizontal: 12,
                   borderRadius: 14,
-                  alignItems: 'center',
-                  flexDirection: 'row',
-                  justifyContent: 'center',
+                  alignItems: "center",
+                  flexDirection: "row",
+                  justifyContent: "center",
                 }}
               >
                 <Ionicons name={chip.icon} size={14} color="#ffffff" />
@@ -207,9 +207,18 @@ const StatusFilterChips: React.FC<{
             ) : (
               <View
                 className="py-2.5 px-3 rounded-[14px] border border-border/40 items-center flex-row justify-center"
-                style={{ backgroundColor: theme === 'dark' ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}
+                style={{
+                  backgroundColor:
+                    theme === "dark"
+                      ? "rgba(255,255,255,0.03)"
+                      : "rgba(0,0,0,0.02)",
+                }}
               >
-                <Ionicons name={chip.icon} size={14} color={colors.mutedForeground} />
+                <Ionicons
+                  name={chip.icon}
+                  size={14}
+                  color={colors.mutedForeground}
+                />
                 <Text className="text-[11px] font-medium text-muted-foreground ml-1.5">
                   {chip.label}
                 </Text>
@@ -233,7 +242,9 @@ const PremiumItemCard: React.FC<{
   colors: any;
 }> = ({ item, index, onPress, theme, colors }) => {
   const scale = useSharedValue(1);
-  const status = statusConfig[item.status as keyof typeof statusConfig] || statusConfig.unknown;
+  const status =
+    statusConfig[item.status as keyof typeof statusConfig] ||
+    statusConfig.unknown;
 
   const handlePressIn = () => {
     scale.value = withSpring(0.98);
@@ -259,39 +270,57 @@ const PremiumItemCard: React.FC<{
     >
       <View className="rounded-2xl overflow-hidden border border-border/30">
         <BlurView
-          intensity={theme === 'dark' ? 20 : 40}
-          tint={theme === 'dark' ? 'dark' : 'light'}
-          style={{ padding: 14, flexDirection: 'row', alignItems: 'center' }}
+          intensity={theme === "dark" ? 20 : 40}
+          tint={theme === "dark" ? "dark" : "light"}
+          style={{ padding: 14, flexDirection: "row", alignItems: "center" }}
         >
           {/* Image */}
           <View className="w-16 h-16 rounded-xl overflow-hidden border border-border/30 bg-muted/30 items-center justify-center mr-4">
             {imageUrl ? (
               <Image
                 source={{ uri: imageUrl }}
-                style={{ width: '100%', height: '100%' }}
+                style={{ width: "100%", height: "100%" }}
                 resizeMode="cover"
               />
             ) : (
               <View className="w-full h-full items-center justify-center">
-                <Ionicons name="cube" size={24} color={colors.mutedForeground} />
+                <Ionicons
+                  name="cube"
+                  size={24}
+                  color={colors.mutedForeground}
+                />
               </View>
             )}
           </View>
 
           {/* Content */}
           <View className="flex-1">
-            <Text className="text-base font-semibold text-foreground" numberOfLines={1}>
+            <Text
+              className="text-base font-semibold text-foreground"
+              numberOfLines={1}
+            >
               {item.name}
             </Text>
             <View className="flex-row items-center mt-1">
-              <Ionicons name="barcode-outline" size={12} color={colors.mutedForeground} />
-              <Text className="text-xs text-muted-foreground ml-1.5" numberOfLines={1}>
+              <Ionicons
+                name="barcode-outline"
+                size={12}
+                color={colors.mutedForeground}
+              />
+              <Text
+                className="text-xs text-muted-foreground ml-1.5"
+                numberOfLines={1}
+              >
                 {item.serial_number}
               </Text>
             </View>
             {item.category && (
               <View className="flex-row items-center mt-1">
-                <Ionicons name="grid-outline" size={12} color={colors.mutedForeground} />
+                <Ionicons
+                  name="grid-outline"
+                  size={12}
+                  color={colors.mutedForeground}
+                />
                 <Text className="text-xs text-muted-foreground ml-1.5">
                   {item.category}
                 </Text>
@@ -305,12 +334,18 @@ const PremiumItemCard: React.FC<{
               className={`flex-row items-center px-3 py-1.5 rounded-full ${status.bg} border ${status.border}`}
             >
               <Ionicons name={status.icon} size={12} color={status.iconColor} />
-              <Text className={`text-[10px] font-semibold ml-1.5 ${status.text}`}>
+              <Text
+                className={`text-[10px] font-semibold ml-1.5 ${status.text}`}
+              >
                 {status.label}
               </Text>
             </View>
             <View className="flex-row items-center mt-2">
-              <Ionicons name="chevron-forward" size={14} color={colors.mutedForeground} />
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color={colors.mutedForeground}
+              />
             </View>
           </View>
         </BlurView>
@@ -322,15 +357,18 @@ const PremiumItemCard: React.FC<{
 // ============================================================================
 // SKELETON LOADING CARD
 // ============================================================================
-const SkeletonItemCard: React.FC<{ index: number; theme: string }> = ({ index, theme }) => (
+const SkeletonItemCard: React.FC<{ index: number; theme: string }> = ({
+  index,
+  theme,
+}) => (
   <Animated.View
     entering={FadeIn.delay(index * 50)}
     className="rounded-2xl overflow-hidden border border-border/30 mb-3"
   >
     <BlurView
-      intensity={theme === 'dark' ? 20 : 40}
-      tint={theme === 'dark' ? 'dark' : 'light'}
-      style={{ padding: 14, flexDirection: 'row', alignItems: 'center' }}
+      intensity={theme === "dark" ? 20 : 40}
+      tint={theme === "dark" ? "dark" : "light"}
+      style={{ padding: 14, flexDirection: "row", alignItems: "center" }}
     >
       <View className="w-16 h-16 rounded-xl bg-muted/40" />
       <View className="flex-1 ml-4 gap-y-2">
@@ -357,18 +395,18 @@ const EmptyState: React.FC<{
   >
     <View className="w-20 h-20 rounded-full bg-primary/10 items-center justify-center mb-5">
       <Ionicons
-        name={hasFilters ? 'search' : 'cube-outline'}
+        name={hasFilters ? "search" : "cube-outline"}
         size={36}
         color={colors.primary}
       />
     </View>
     <Text className="text-lg font-semibold text-foreground text-center mb-2">
-      {hasFilters ? 'No items found' : 'No items yet'}
+      {hasFilters ? "No items found" : "No items yet"}
     </Text>
     <Text className="text-sm text-muted-foreground text-center mb-6 px-4">
       {hasFilters
-        ? 'Try adjusting your search or filters to find what you\'re looking for.'
-        : 'Start protecting your valuables by registering your first item.'}
+        ? "Try adjusting your search or filters to find what you're looking for."
+        : "Start protecting your valuables by registering your first item."}
     </Text>
     {!hasFilters && (
       <TouchableOpacity
@@ -376,14 +414,14 @@ const EmptyState: React.FC<{
         className="overflow-hidden rounded-xl"
       >
         <LinearGradient
-          colors={['#6366f1', '#8b5cf6']}
+          colors={["#6366f1", "#8b5cf6"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
             paddingVertical: 14,
             paddingHorizontal: 28,
-            flexDirection: 'row',
-            alignItems: 'center',
+            flexDirection: "row",
+            alignItems: "center",
           }}
         >
           <Ionicons name="add-circle" size={18} color="#ffffff" />
@@ -404,7 +442,9 @@ const FooterLoading: React.FC<{ colors: any }> = ({ colors }) => (
       <View className="w-2 h-2 rounded-full bg-primary/60 animate-pulse" />
       <View className="w-2 h-2 rounded-full bg-primary/30 animate-pulse" />
     </View>
-    <Text className="text-[11px] text-muted-foreground mt-2">Loading more...</Text>
+    <Text className="text-[11px] text-muted-foreground mt-2">
+      Loading more...
+    </Text>
   </View>
 );
 
@@ -416,7 +456,7 @@ const EndOfList: React.FC<{ itemCount: number }> = ({ itemCount }) => (
     <View className="flex-row items-center px-4 py-2 rounded-full bg-muted/30">
       <Ionicons name="checkmark-circle" size={14} color="#10b981" />
       <Text className="text-[11px] text-muted-foreground ml-2">
-        You've seen all {itemCount} item{itemCount !== 1 ? 's' : ''}
+        You`sve seen all {itemCount} item{itemCount !== 1 ? "s" : ""}
       </Text>
     </View>
   </View>
@@ -427,9 +467,11 @@ const EndOfList: React.FC<{ itemCount: number }> = ({ itemCount }) => (
 // ============================================================================
 const ItemsListScreen = () => {
   const { theme, colors } = useThemedColors();
-  const [status, setStatus] = useState<'all' | 'safe' | 'stolen' | 'unknown'>('all');
-  const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [status, setStatus] = useState<"all" | "safe" | "stolen" | "unknown">(
+    "all",
+  );
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 350);
@@ -438,10 +480,10 @@ const ItemsListScreen = () => {
 
   const filters = useMemo(
     () => ({
-      status: status === 'all' ? undefined : status,
+      status: status === "all" ? undefined : status,
       query: debouncedQuery || undefined,
     }),
-    [status, debouncedQuery]
+    [status, debouncedQuery],
   );
 
   const {
@@ -456,10 +498,10 @@ const ItemsListScreen = () => {
 
   const items = useMemo(
     () => (data?.pages ?? []).flatMap((p) => p.data ?? []),
-    [data]
+    [data],
   );
 
-  const hasFilters = status !== 'all' || !!debouncedQuery;
+  const hasFilters = status !== "all" || !!debouncedQuery;
 
   const onEndReached = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
@@ -470,18 +512,23 @@ const ItemsListScreen = () => {
       <PremiumItemCard
         item={item}
         index={index}
-        onPress={() => router.push({ pathname: '/items/[id]', params: { id: item.id } })}
+        onPress={() =>
+          router.push({ pathname: "/items/[id]", params: { id: item.id } })
+        }
         theme={theme}
         colors={colors}
       />
     ),
-    [theme, colors]
+    [theme, colors],
   );
 
   const keyExtractor = useCallback((item: any) => item.id, []);
 
   return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`} edges={['bottom']}>
+    <SafeAreaView
+      className={`flex-1 ${theme} bg-background`}
+      edges={["bottom"]}
+    >
       <StackHeader title="Your Items" />
 
       <View className="px-5 pt-2">
@@ -496,12 +543,12 @@ const ItemsListScreen = () => {
             </Text>
             {items.length > 0 && (
               <Text className="text-[10px] text-muted-foreground/70 mt-0.5">
-                {items.length} item{items.length !== 1 ? 's' : ''} registered
+                {items.length} item{items.length !== 1 ? "s" : ""} registered
               </Text>
             )}
           </View>
           <TouchableOpacity
-            onPress={() => router.push('/(tabs)/create')}
+            onPress={() => router.push("/(tabs)/create")}
             className="flex-row items-center px-3 py-2 rounded-xl bg-primary/10"
           >
             <Ionicons name="add" size={16} color={colors.primary} />
@@ -513,7 +560,7 @@ const ItemsListScreen = () => {
         <AnimatedSearchBar
           value={query}
           onChangeText={setQuery}
-          onClear={() => setQuery('')}
+          onClear={() => setQuery("")}
           theme={theme}
           colors={colors}
         />
@@ -560,7 +607,7 @@ const ItemsListScreen = () => {
             <EmptyState
               hasFilters={hasFilters}
               colors={colors}
-              onRegister={() => router.push('/(tabs)/create')}
+              onRegister={() => router.push("/(tabs)/create")}
             />
           )
         }
