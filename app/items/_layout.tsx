@@ -6,6 +6,8 @@ const Layout = () => {
     <Stack>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="coverage/[coverageId]" options={{ headerShown: false }} />
+        <Stack.Screen name="receipts/[receiptNumber]" options={{ headerShown: false }} />
     </Stack>
   )
 }

@@ -1,187 +1,365 @@
+import type { PropertyListStatus } from "@/lib/property-dto";
+import type { AppNotificationStatus, WalletTransactionType } from "@/types/mobile-api";
+import { useSession } from "@/contexts/session-context";
+import { useAuth } from "@clerk/expo";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    createItem,
-    getItem,
-    getItems,
-    getUserProfile,
-    getCurrentUser,
-    updateProfile,
-    searchRegistry,
-    RegistrySearchPayload,
-    getItemsAnalytics,
-    initiatePayment,
-    verifyPayment,
-    updateItem,
-    deleteItem,
-    getCredits,
-    getPaymentConfig,
+  archiveNotification,
+  deleteProperty,
+  getBillingReceipts,
+  getBillingReceipt,
+  getCoverage,
+  getCurrentUser,
+  getItemsAnalytics,
+  getNotifications,
+  getProperties,
+  getPropertyCoverages,
+  getProperty,
+  getReferralLink,
+  getReferralSummary,
+  getSharedProfile,
+  getWalletSummary,
+  getWalletTransactions,
+  markAllNotificationsRead,
+  markNotificationAsRead,
+  RegistrySearchPayload,
+  searchRegistry,
+  startPropertyCheckout,
+  transferWalletCredits,
+  updateProperty,
+  updateSharedProfile,
+  verifyPropertyCheckout,
 } from "./api";
 
 export const QUERY_KEYS = {
-    getCurrentUser: 'getCurrentUser',
-    getUserProfile: 'getUserProfile',
-    getItems: 'getItems',
-    getItem: 'getItem',
-    createItem: 'createItem',
-    updateProfile: 'updateProfile',
-    searchRegistry: 'searchRegistry',
-    getItemsAnalytics: 'getItemsAnalytics',
-    initiatePayment: 'initiatePayment',
-    verifyPayment: 'verifyPayment',
-    updateItem: 'updateItem',
-    deleteItem: 'deleteItem',
-    getCredits: 'getCredits',
-    getPaymentConfig: 'getPaymentConfig',
-} as const
+  getCurrentUser: "getCurrentUser",
+  getSharedProfile: "getSharedProfile",
+  getWalletSummary: "getWalletSummary",
+  getWalletTransactions: "getWalletTransactions",
+  getNotifications: "getNotifications",
+  getReferralSummary: "getReferralSummary",
+  getReferralLink: "getReferralLink",
+  getProperties: "getProperties",
+  getProperty: "getProperty",
+  getCoverage: "getCoverage",
+  getBillingReceipt: "getBillingReceipt",
+  getBillingReceipts: "getBillingReceipts",
+  getPropertyCoverages: "getPropertyCoverages",
+  updateSharedProfile: "updateSharedProfile",
+  searchRegistry: "searchRegistry",
+  getItemsAnalytics: "getItemsAnalytics",
+  startPropertyCheckout: "startPropertyCheckout",
+  verifyPropertyCheckout: "verifyPropertyCheckout",
+  updateProperty: "updateProperty",
+  deleteProperty: "deleteProperty",
+  transferWalletCredits: "transferWalletCredits",
+} as const;
 
 export const useGetCurrentUser = () => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getCurrentUser],
-        queryFn: getCurrentUser
-    })
-}
+  return useQuery({
+    queryKey: [QUERY_KEYS.getCurrentUser],
+    queryFn: getCurrentUser,
+  });
+};
 
-export const useGetUserProfile = () => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getUserProfile],
-        queryFn: getUserProfile,
-        staleTime: 1000 * 60 * 5,
-    })
-}
+export const useGetSharedProfile = () => {
+  const { user, isLoading } = useSession();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getSharedProfile],
+    queryFn: getSharedProfile,
+    staleTime: 1000 * 60 * 5,
+    enabled: !isLoading && Boolean(user?.id),
+  });
+};
 
-export const useUpdateProfile = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationKey: [QUERY_KEYS.updateProfile],
-        mutationFn: updateProfile,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getUserProfile] })
-        }
-    })
-}
+export const useGetWalletSummary = () => {
+  const { user, isLoading } = useSession();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getWalletSummary],
+    queryFn: async () => {
+      const token = await getToken({ skipCache: true });
+      return getWalletSummary(token ?? undefined);
+    },
+    staleTime: 1000 * 60,
+    enabled: !isLoading && isLoaded && !!isSignedIn && Boolean(user?.id),
+  });
+};
 
-export const useGetItems = (params: {
-    limit?: number,
-    offset?: number,
-    status?: string,
-    query?: string
+export const useGetWalletTransactions = (params?: {
+  limit?: number;
+  offset?: number;
+  type?: WalletTransactionType;
 }) => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getItems, params],
-        queryFn: () => getItems(params)
-    })
-}
+  const { user, isLoading } = useSession();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getWalletTransactions, params],
+    queryFn: async () => {
+      const token = await getToken({ skipCache: true });
+      return getWalletTransactions(params, token ?? undefined);
+    },
+    enabled: !isLoading && isLoaded && !!isSignedIn && Boolean(user?.id),
+  });
+};
 
-export const useInfiniteItems = (pageSize = 20, filters?: { status?: string; query?: string }) => {
-    return useInfiniteQuery({
-        queryKey: [QUERY_KEYS.getItems, { pageSize, ...filters }],
-        queryFn: ({ pageParam = 0 }) =>
-            getItems({ limit: pageSize, offset: pageParam, ...filters }),
-        initialPageParam: 0,
-        getNextPageParam: (lastPage, allPages) => {
-            const fetched = allPages.reduce((acc, p) => acc + (p.data?.length || 0), 0);
-            const total = lastPage.count ?? 0;
-            return fetched < total ? fetched : undefined;
-        }
-    });
-}
+export const useGetNotifications = (params?: {
+  limit?: number;
+  offset?: number;
+  status?: AppNotificationStatus | "all";
+}) => {
+  const { user, isLoading } = useSession();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getNotifications, params],
+    queryFn: () => getNotifications(params),
+    staleTime: 1000 * 30,
+    enabled: !isLoading && Boolean(user?.id),
+  });
+};
 
-export const useGetItem = (id: string) => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getItem, id],
-        queryFn: () => getItem(id)
-    })
-}
+export const useGetReferralSummary = () => {
+  const { user, isLoading } = useSession();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getReferralSummary],
+    queryFn: async () => {
+      const token = await getToken({ skipCache: true });
+      return getReferralSummary(token ?? undefined);
+    },
+    staleTime: 1000 * 60,
+    enabled: !isLoading && isLoaded && !!isSignedIn && Boolean(user?.id),
+  });
+};
 
-export const useCreateItem = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationKey: [QUERY_KEYS.createItem],
-        mutationFn: createItem,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItems] })
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] })
-        }
-    })
-}
+export const useGetReferralLink = () => {
+  const { user, isLoading } = useSession();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getReferralLink],
+    queryFn: async () => {
+      const token = await getToken({ skipCache: true });
+      return getReferralLink(token ?? undefined);
+    },
+    staleTime: 1000 * 60 * 5,
+    enabled: !isLoading && isLoaded && !!isSignedIn && Boolean(user?.id),
+  });
+};
 
-export const useUpdateItem = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationKey: [QUERY_KEYS.updateItem],
-        mutationFn: ({ id, data }: { id: string; data: Parameters<typeof updateItem>[1] }) => updateItem(id, data),
-        onSuccess: (_data, variables) => {
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItem, variables.id] });
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItems] });
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
-        }
-    });
-}
+export const useUpdateSharedProfile = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.updateSharedProfile],
+    mutationFn: updateSharedProfile,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getSharedProfile] });
+    },
+  });
+};
 
-export const useDeleteItem = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationKey: [QUERY_KEYS.deleteItem],
-        mutationFn: (id: string) => deleteItem(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItems] });
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
-        }
-    });
-}
+export const useGetProperties = (params?: {
+  limit?: number;
+  offset?: number;
+  status?: PropertyListStatus;
+  query?: string;
+}) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getProperties, params],
+    queryFn: () => getProperties(params),
+  });
+};
+
+export const useInfiniteProperties = (
+  pageSize = 20,
+  filters?: { status?: PropertyListStatus; query?: string },
+) => {
+  return useInfiniteQuery({
+    queryKey: [QUERY_KEYS.getProperties, { pageSize, ...filters }],
+    queryFn: ({ pageParam = 0 }) =>
+      getProperties({ limit: pageSize, offset: pageParam, ...filters }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => {
+      const fetched = allPages.reduce((acc, p) => acc + (p.data?.length || 0), 0);
+      const total = lastPage.count ?? 0;
+      return fetched < total ? fetched : undefined;
+    },
+  });
+};
+
+export const useGetProperty = (id: string) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getProperty, id],
+    queryFn: () => getProperty(id),
+  });
+};
+
+export const useGetCoverage = (coverageId: string) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getCoverage, coverageId],
+    queryFn: () => getCoverage(coverageId),
+    enabled: Boolean(coverageId),
+    staleTime: 1000 * 60 * 5,
+  });
+};
+
+export const useGetBillingReceipt = (receiptNumber: string) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getBillingReceipt, receiptNumber],
+    queryFn: () => getBillingReceipt(receiptNumber),
+    enabled: Boolean(receiptNumber),
+    staleTime: 1000 * 60 * 5,
+  });
+};
+
+export const useGetBillingReceipts = (params?: {
+  limit?: number;
+  propertyId?: string;
+}) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getBillingReceipts, params],
+    queryFn: () => getBillingReceipts(params),
+    staleTime: 1000 * 60 * 5,
+  });
+};
+
+export const useGetPropertyCoverages = (params?: {
+  limit?: number;
+  propertyId?: string;
+}) => {
+  return useQuery({
+    queryKey: [QUERY_KEYS.getPropertyCoverages, params],
+    queryFn: () => getPropertyCoverages(params),
+    staleTime: 1000 * 60 * 5,
+  });
+};
+
+export const useUpdateProperty = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.updateProperty],
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof updateProperty>[1] }) =>
+      updateProperty(id, data),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperty, variables.id] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
+    },
+  });
+};
+
+export const useDeleteProperty = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.deleteProperty],
+    mutationFn: (id: string) => deleteProperty(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
+    },
+  });
+};
 
 export const useSearchRegistry = () => {
-    return useMutation({
-        mutationKey: [QUERY_KEYS.searchRegistry],
-        mutationFn: (params: RegistrySearchPayload) => searchRegistry(params)
-    })
-}
+  return useMutation({
+    mutationKey: [QUERY_KEYS.searchRegistry],
+    mutationFn: (params: RegistrySearchPayload) => searchRegistry(params),
+  });
+};
 
 export const useGetItemsAnalytics = () => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getItemsAnalytics],
-        queryFn: getItemsAnalytics,
-    })
-}
+  return useQuery({
+    queryKey: [QUERY_KEYS.getItemsAnalytics],
+    queryFn: getItemsAnalytics,
+  });
+};
 
-export const useInitiatePayment = () => {
-    return useMutation({
-        mutationKey: [QUERY_KEYS.initiatePayment],
-        mutationFn: (email: string) => initiatePayment(email),
-    })
-}
+export const useStartPropertyCheckout = () => {
+  const queryClient = useQueryClient();
+  const { getToken } = useAuth();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.startPropertyCheckout],
+    mutationFn: async (payload: Parameters<typeof startPropertyCheckout>[0]) => {
+      const token = await getToken({ skipCache: true });
+      return startPropertyCheckout(payload, token ?? undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+    },
+  });
+};
 
-export const useVerifyPayment = () => {
-    return useMutation({
-        mutationKey: [QUERY_KEYS.verifyPayment],
-        mutationFn: (reference: string) => verifyPayment(reference),
-    })
-}
-
-export const useGetCredits = () => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getCredits],
-        queryFn: getCredits,
-        staleTime: 30_000, // 30s is fine; credits rarely change frequently
-    })
-}
-
-export const useGetPaymentConfig = () => {
-    return useQuery({
-        queryKey: [QUERY_KEYS.getPaymentConfig],
-        queryFn: getPaymentConfig,
-        staleTime: 5 * 60 * 1000, // cache for 5 minutes
-    })
-}
+export const useVerifyPropertyCheckout = () => {
+  const queryClient = useQueryClient();
+  const { getToken } = useAuth();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.verifyPropertyCheckout],
+    mutationFn: async (reference: string) => {
+      const token = await getToken({ skipCache: true });
+      return verifyPropertyCheckout(reference, token ?? undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+    },
+  });
+};
 
 export const useDeleteAccount = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationKey: [QUERY_KEYS.deleteItem, 'account'],
-        mutationFn: (payload?: { reason?: string }) => import('./api').then(m => m.deleteAccount(payload)),
-        onSuccess: () => {
-            // Clear all caches on account deletion
-            queryClient.clear();
-        }
-    });
-}
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.deleteProperty, "account"],
+    mutationFn: (payload?: { reason?: string }) => import("./api").then((m) => m.deleteAccount(payload)),
+    onSuccess: () => {
+      queryClient.clear();
+    },
+  });
+};
+
+export const useTransferWalletCredits = () => {
+  const queryClient = useQueryClient();
+  const { getToken } = useAuth();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.transferWalletCredits],
+    mutationFn: async (payload: Parameters<typeof transferWalletCredits>[0]) => {
+      const token = await getToken({ skipCache: true });
+      return transferWalletCredits(payload, token ?? undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getWalletSummary] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getWalletTransactions] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getReferralSummary] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getNotifications] });
+    },
+  });
+};
+
+export const useMarkNotificationAsRead = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.getNotifications, "read"],
+    mutationFn: (notificationId: string) => markNotificationAsRead(notificationId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getNotifications] });
+    },
+  });
+};
+
+export const useArchiveNotification = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.getNotifications, "archive"],
+    mutationFn: (notificationId: string) => archiveNotification(notificationId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getNotifications] });
+    },
+  });
+};
+
+export const useMarkAllNotificationsRead = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [QUERY_KEYS.getNotifications, "read-all"],
+    mutationFn: markAllNotificationsRead,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getNotifications] });
+    },
+  });
+};

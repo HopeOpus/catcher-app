@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, Dimensions, Pressable, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { 
   useSharedValue, 
@@ -16,7 +16,6 @@ import Animated, {
 import { useThemedColors } from '@/hooks/useThemedColors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useSession } from '@/contexts/session-context';
 
 interface Slide {
   key: string;
@@ -132,8 +131,6 @@ const WelcomeScreen: React.FC = () => {
   const scrollX = useSharedValue(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const lastReported = useRef(0);
-
-  const { user } = useSession()
 
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => {

@@ -1,8 +1,8 @@
-import { COLORS } from '@/constants/colors'
+import { COLORS } from '@/constants/Colors'
 import { Ionicons } from '@expo/vector-icons'
 import { router, Stack } from 'expo-router'
 import React from 'react'
-import { Image, Text, TouchableOpacity, useColorScheme, View } from 'react-native'
+import { Text, TouchableOpacity, useColorScheme, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 interface Props {
@@ -28,10 +28,6 @@ const StackHeader = ({
     const colors = COLORS[theme]
 
     const goSearch = () => (onSearchPress ? onSearchPress() : router.push('/search'))
-    const goSettings = () =>
-        onNotificationsPress ? onNotificationsPress() : () => router.push('/settings')
-    const goProfile = () => (onAvatarPress ? onAvatarPress() : undefined)
-
     return (
         <Stack.Screen
             options={{

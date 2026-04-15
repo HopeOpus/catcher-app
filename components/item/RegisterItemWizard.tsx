@@ -11,7 +11,6 @@ import {
   TextInput,
   Pressable,
   Image,
-  Dimensions,
   TouchableOpacity,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -19,50 +18,106 @@ import { useForm, useWatch, Controller } from 'react-hook-form';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
+import { router } from 'expo-router';
 import Animated, {
   FadeIn,
   FadeInDown,
   FadeInUp,
   FadeOut,
   SlideInRight,
-  SlideOutLeft,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
   withTiming,
-  withSequence,
-  withRepeat,
-  interpolate,
   Easing,
-  runOnJS,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@clerk/expo';
 
 import { CATEGORIES, STATUSES } from './register/constants';
 import { uploadLocalImages } from './register/storage';
 import type { FormValues, Img, WizardStep } from './register/types';
 import {
   QUERY_KEYS,
-  useCreateItem,
-  useInitiatePayment,
-  useVerifyPayment,
-  useGetCredits,
-  useGetPaymentConfig,
-  useGetUserProfile,
+  useStartPropertyCheckout,
+  useVerifyPropertyCheckout,
+  useGetSharedProfile,
   useGetCurrentUser,
+  useGetWalletSummary,
 } from '@/services/api-hooks';
-import { Tables } from '@/types/supabase';
 import { PaystackSheet } from '@/components/payments/PaystackSheet';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+import type { PaymentOutcome } from '@/components/payments/PaystackSheet';
+import {
+  buildArtifactsSnapshot,
+  buildCoverageSnapshot,
+  convertNgnKoboToWalletCredits,
+  createPropertySummary,
+  decorateBillingReceiptSnapshot,
+  decorateCoverageSnapshot,
+  encodeSnapshotParam,
+  formatNgnFromKobo,
+  formatWalletCredits,
+  getCheckoutPaymentLabel,
+  PROPERTY_PLAN_DETAILS,
+} from '@/lib/checkout-artifacts';
+import {
+  CheckoutArtifactsSnapshot,
+  PropertyCheckoutPaymentMethod,
+  PropertyPlanCode,
+  PropertyCheckoutPayload,
+} from '@/types/mobile-api';
 
 // Storage keys
 const PENDING_PAYMENT_KEY = '@catcher/pending-payment';
-const PAID_PAYMENT_REF_KEY = '@catcher/paid-ref';
-const PENDING_REGISTRATION_KEY = '@catcher/pending-registration';
+type PendingPaymentSnapshot = {
+  reference: string;
+  checkoutSessionId: string;
+  planCode: PropertyPlanCode;
+  amount: number;
+  ts: number;
+  property: ReturnType<typeof createPropertySummary>;
+};
+
+const formatPlanPrice = (priceKobo: number) => (priceKobo === 0 ? 'Free' : formatNgnFromKobo(priceKobo));
+
+const mapLegacyStatusToPropertyStatus = (value: FormValues['status']) => {
+  if (value === 'stolen') return 'Stolen' as const;
+  if (value === 'unknown') return 'Flagged' as const;
+  return 'Active' as const;
+};
+
+const urlContains = (value: string, token: string) => value.toLowerCase().includes(token.toLowerCase());
+
+const inferPaymentUrlOutcome = (url: string): PaymentOutcome | null => {
+  if (
+    urlContains(url, 'checkout=cancelled') ||
+    urlContains(url, '/payments/paystack/cancel') ||
+    urlContains(url, 'cancelled') ||
+    urlContains(url, 'canceled')
+  ) {
+    return 'cancelled';
+  }
+
+  if (urlContains(url, 'checkout=failed') || urlContains(url, 'status=failed')) {
+    return 'failed';
+  }
+
+  if (urlContains(url, 'checkout=review')) {
+    return 'review';
+  }
+
+  if (urlContains(url, 'checkout=processing')) {
+    return 'pending';
+  }
+
+  if (urlContains(url, 'checkout=success') || urlContains(url, 'success=true')) {
+    return 'completed';
+  }
+
+  return null;
+};
 
 // Default form values
 const defaultValues: FormValues = {
@@ -97,7 +152,7 @@ const AnimatedProgressBar: React.FC<{ step: WizardStep; total: number }> = ({ st
       duration: 400,
       easing: Easing.out(Easing.cubic),
     });
-  }, [step, total]);
+  }, [progress, step, total]);
 
   const progressStyle = useAnimatedStyle(() => ({
     width: `${progress.value * 100}%`,
@@ -532,19 +587,84 @@ const ReviewRow: React.FC<{
   </Animated.View>
 );
 
+const PlanOptionCard: React.FC<{
+  code: PropertyPlanCode;
+  selected: boolean;
+  onPress: () => void;
+}> = ({ code, selected, onPress }) => {
+  const plan = PROPERTY_PLAN_DETAILS[code];
+
+  return (
+    <Animated.View entering={FadeInUp.springify()} className="mb-3">
+      <Pressable
+        onPress={onPress}
+        className={`rounded-2xl border px-4 py-4 ${
+          selected ? 'border-primary bg-primary/5' : 'border-border/30 bg-muted/10'
+        }`}
+      >
+        <View className="flex-row items-start justify-between">
+          <View className="flex-1 pr-3">
+            <View className="flex-row items-center">
+              <Text className="text-base font-semibold text-foreground">{plan.name}</Text>
+              {plan.badge ? (
+                <View className="ml-2 rounded-full bg-amber-500/15 px-2 py-1">
+                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">
+                    {plan.badge}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Text className="mt-1 text-xs text-muted-foreground">{plan.description}</Text>
+          </View>
+          <View className="items-end">
+            <Text className="text-lg font-bold text-foreground">{formatPlanPrice(plan.priceKobo)}</Text>
+            <View
+              className={`mt-2 h-6 w-6 rounded-full border items-center justify-center ${
+                selected ? 'border-primary bg-primary' : 'border-border/60'
+              }`}
+            >
+              {selected ? <Ionicons name="checkmark" size={14} color="#ffffff" /> : null}
+            </View>
+          </View>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+};
+
 // ============================================================================
 // PAYMENT CARD
 // ============================================================================
 const PaymentCard: React.FC<{
-  fee: number;
-  hasCredit: boolean;
+  selectedPlan: PropertyPlanCode;
+  selectedPaymentMethod: PropertyCheckoutPaymentMethod;
+  onSelectPaymentMethod: (method: PropertyCheckoutPaymentMethod) => void;
+  walletAvailableCredits: number;
+  walletCreditCost: number;
+  walletCreditsShortfall: number;
+  isWalletLoading: boolean;
   theme: string;
   colors: any;
-}> = ({ fee, hasCredit, theme, colors }) => (
+}> = ({
+  selectedPlan,
+  selectedPaymentMethod,
+  onSelectPaymentMethod,
+  walletAvailableCredits,
+  walletCreditCost,
+  walletCreditsShortfall,
+  isWalletLoading,
+  theme,
+  colors,
+}) => {
+  const plan = PROPERTY_PLAN_DETAILS[selectedPlan];
+  const isFree = plan.priceKobo === 0;
+  const canUseWallet = walletAvailableCredits >= walletCreditCost;
+
+  return (
   <Animated.View entering={FadeInUp.delay(300).springify()} className="mt-4">
     <LinearGradient
       colors={
-        hasCredit
+        isFree
           ? ['rgba(16, 185, 129, 0.1)', 'rgba(5, 150, 105, 0.05)']
           : theme === 'dark'
           ? ['rgba(99, 102, 241, 0.15)', 'rgba(139, 92, 246, 0.1)']
@@ -556,55 +676,144 @@ const PaymentCard: React.FC<{
         padding: 20,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: hasCredit ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.2)',
+        borderColor: isFree ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.2)',
       }}
     >
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
           <View
             className={`w-10 h-10 rounded-xl items-center justify-center ${
-              hasCredit ? 'bg-emerald-500/20' : 'bg-primary/20'
+              isFree ? 'bg-emerald-500/20' : 'bg-primary/20'
             }`}
           >
             <Ionicons
-              name={hasCredit ? 'checkmark-circle' : 'card'}
+              name={isFree ? 'checkmark-circle' : 'card'}
               size={20}
-              color={hasCredit ? '#10b981' : colors.primary}
+              color={isFree ? '#10b981' : colors.primary}
             />
           </View>
           <View className="ml-3">
             <Text className="text-sm font-semibold text-foreground">
-              {hasCredit ? 'Credit Available' : 'Registration Fee'}
+              {plan.name} Plan
             </Text>
             <Text className="text-xs text-muted-foreground">
-              {hasCredit ? 'No payment required' : 'Secure payment via Paystack'}
+              {isFree
+                ? 'Activates immediately if your free slot is still available'
+                : 'Choose between secure cash checkout and Catcher Security Credit'}
             </Text>
           </View>
         </View>
         <View className="items-end">
-          {hasCredit ? (
+          {isFree ? (
             <View className="px-3 py-1 rounded-full bg-emerald-500/20">
               <Text className="text-xs font-bold text-emerald-600">FREE</Text>
             </View>
           ) : (
             <Text className="text-2xl font-bold text-foreground">
-              ₦{fee.toLocaleString()}
+              {formatPlanPrice(plan.priceKobo)}
             </Text>
           )}
         </View>
       </View>
 
-      {!hasCredit && (
-        <View className="flex-row items-center mt-2 pt-3 border-t border-border/20">
-          <Ionicons name="shield-checkmark" size={14} color="#10b981" />
-          <Text className="text-xs text-muted-foreground ml-2">
-            256-bit SSL encrypted • Instant verification
+      <Text className="text-xs text-muted-foreground">{plan.description}</Text>
+
+      {!isFree && (
+        <View className="mt-4 border-t border-border/20 pt-4">
+          <Text className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Payment Method
           </Text>
+
+          <View className="gap-3">
+            <Pressable
+              onPress={() => onSelectPaymentMethod('cash')}
+              className={`rounded-2xl border px-4 py-4 ${
+                selectedPaymentMethod === 'cash' ? 'border-primary bg-primary/5' : 'border-border/30 bg-background/60'
+              }`}
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-1 pr-3">
+                  <View className="flex-row items-center">
+                    <Ionicons name="card-outline" size={18} color={colors.primary} />
+                    <Text className="ml-2 text-sm font-semibold text-foreground">Cash / Paystack</Text>
+                  </View>
+                  <Text className="mt-1 text-xs text-muted-foreground">
+                    Pay {formatNgnFromKobo(plan.priceKobo)} securely with Paystack and card/bank channels.
+                  </Text>
+                </View>
+                <View
+                  className={`h-6 w-6 items-center justify-center rounded-full border ${
+                    selectedPaymentMethod === 'cash' ? 'border-primary bg-primary' : 'border-border/60'
+                  }`}
+                >
+                  {selectedPaymentMethod === 'cash' ? <Ionicons name="checkmark" size={14} color="#ffffff" /> : null}
+                </View>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                if (!isWalletLoading && canUseWallet) {
+                  onSelectPaymentMethod('wallet');
+                }
+              }}
+              disabled={isWalletLoading || !canUseWallet}
+              className={`rounded-2xl border px-4 py-4 ${
+                selectedPaymentMethod === 'wallet'
+                  ? 'border-emerald-500 bg-emerald-500/10'
+                  : 'border-border/30 bg-background/60'
+              } ${isWalletLoading || !canUseWallet ? 'opacity-70' : ''}`}
+            >
+              <View className="flex-row items-center justify-between">
+                <View className="flex-1 pr-3">
+                  <View className="flex-row items-center">
+                    <Ionicons name="wallet-outline" size={18} color="#10b981" />
+                    <Text className="ml-2 text-sm font-semibold text-foreground">Catcher Security Credit</Text>
+                  </View>
+                  <Text className="mt-1 text-xs text-muted-foreground">
+                    {isWalletLoading
+                      ? 'Checking your wallet balance...'
+                      : `Use ${formatWalletCredits(walletCreditCost)} from your wallet balance.`}
+                  </Text>
+                  <Text className="mt-2 text-[11px] text-muted-foreground">
+                    {isWalletLoading
+                      ? 'Wallet availability will appear in a moment.'
+                      : canUseWallet
+                        ? `Available now: ${formatWalletCredits(walletAvailableCredits)}`
+                        : `Need ${formatWalletCredits(walletCreditsShortfall)} more to use wallet checkout.`}
+                  </Text>
+                </View>
+                <View
+                  className={`h-6 w-6 items-center justify-center rounded-full border ${
+                    selectedPaymentMethod === 'wallet'
+                      ? 'border-emerald-500 bg-emerald-500'
+                      : 'border-border/60'
+                  }`}
+                >
+                  {selectedPaymentMethod === 'wallet' ? <Ionicons name="checkmark" size={14} color="#ffffff" /> : null}
+                </View>
+              </View>
+            </Pressable>
+          </View>
+
+          <View className="mt-3 flex-row items-center">
+            <Ionicons
+              name={selectedPaymentMethod === 'wallet' ? 'wallet' : 'shield-checkmark'}
+              size={14}
+              color={selectedPaymentMethod === 'wallet' ? '#10b981' : '#10b981'}
+            />
+            <Text className="ml-2 text-xs text-muted-foreground">
+              {selectedPaymentMethod === 'wallet'
+                ? 'Wallet checkout uses Catcher Security Credit only. No split payment in this first release.'
+                : '256-bit SSL encrypted cash checkout powered by Paystack.'}
+            </Text>
+          </View>
         </View>
       )}
     </LinearGradient>
   </Animated.View>
-);
+  );
+};
 
 // ============================================================================
 // NAVIGATION BUTTONS
@@ -616,10 +825,21 @@ const NavigationButtons: React.FC<{
   onBack: () => void;
   onNext: () => void;
   onSubmit: () => void;
-  hasCredit: boolean;
-  fee: number;
-}> = ({ step, canProceed, submitting, onBack, onNext, onSubmit, hasCredit, fee }) => {
+  selectedPlan: PropertyPlanCode;
+  selectedPaymentMethod: PropertyCheckoutPaymentMethod;
+}> = ({
+  step,
+  canProceed,
+  submitting,
+  onBack,
+  onNext,
+  onSubmit,
+  selectedPlan,
+  selectedPaymentMethod,
+}) => {
   const scale = useSharedValue(1);
+  const selectedPlanDetails = PROPERTY_PLAN_DETAILS[selectedPlan];
+  const isFree = selectedPlanDetails.priceKobo === 0;
 
   const buttonStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -688,8 +908,10 @@ const NavigationButtons: React.FC<{
             <LinearGradient
               colors={
                 canProceed && !submitting
-                  ? hasCredit
+                  ? isFree
                     ? ['#059669', '#10b981']
+                    : selectedPaymentMethod === 'wallet'
+                      ? ['#0f766e', '#10b981']
                     : ['#6366f1', '#8b5cf6']
                   : ['#4b5563', '#6b7280']
               }
@@ -711,12 +933,14 @@ const NavigationButtons: React.FC<{
               ) : (
                 <>
                   <Ionicons
-                    name={hasCredit ? 'checkmark-circle' : 'card'}
+                    name={isFree ? 'checkmark-circle' : selectedPaymentMethod === 'wallet' ? 'wallet' : 'card'}
                     size={20}
                     color="#ffffff"
                   />
                   <Text className="text-white font-semibold text-base ml-2">
-                    {hasCredit ? 'Register Item' : `Pay ₦${fee.toLocaleString()}`}
+                    {isFree
+                      ? selectedPlanDetails.buttonLabel
+                      : `Pay ${getCheckoutPaymentLabel(selectedPaymentMethod, selectedPlanDetails.priceKobo)}`}
                   </Text>
                 </>
               )}
@@ -733,30 +957,33 @@ const NavigationButtons: React.FC<{
 // ============================================================================
 const RegisterItemWizard: React.FC = () => {
   const { theme, colors } = useThemedColors();
+  const { getToken } = useAuth();
   const [step, setStep] = useState<WizardStep>(0);
-  const [imgUrlInput, setImgUrlInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [registrationInProgress, setRegistrationInProgress] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<PropertyPlanCode>('free');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PropertyCheckoutPaymentMethod>('cash');
 
   const [paymentVisible, setPaymentVisible] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | undefined>();
   const [paymentRef, setPaymentRef] = useState<string | undefined>();
   const [paymentVerified, setPaymentVerified] = useState(false);
-  const [paidRefFromStorage, setPaidRefFromStorage] = useState<string | null>(null);
+  const [paymentOutcome, setPaymentOutcome] = useState<PaymentOutcome | null>(null);
+  const [paymentOutcomeMessage, setPaymentOutcomeMessage] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
   const scrollViewRef = useRef<ScrollView>(null);
 
-  const { mutate: createItem, isPending: isCreating } = useCreateItem();
-  const { mutate: startPayment, isPending: isInitPay } = useInitiatePayment();
-  const { mutate: checkPayment, isPending: isVerifyPay } = useVerifyPayment();
-  const { data: credits, refetch: refetchCredits } = useGetCredits();
-  const { data: payConfig } = useGetPaymentConfig();
-  const { data: profileData } = useGetUserProfile();
+  const { mutateAsync: startCheckout, isPending: isStartingCheckout } = useStartPropertyCheckout();
+  const { mutateAsync: verifyCheckout, isPending: isVerifyPay } = useVerifyPropertyCheckout();
+  const { data: profileData } = useGetSharedProfile();
   const { data: currentUserData } = useGetCurrentUser();
-
-  const FEE_NGN = payConfig?.data?.fee_ngn ?? 5000;
-  const FEE_KOBO = payConfig?.data?.fee_kobo ?? FEE_NGN * 100;
+  const { data: walletSummaryData, isLoading: isWalletSummaryLoading } = useGetWalletSummary();
+  const selectedPlanDetails = PROPERTY_PLAN_DETAILS[selectedPlan];
+  const currentUserId = currentUserData?.data?.user?.id ?? '';
+  const walletAvailableCredits = walletSummaryData?.data?.wallet.availableBalanceCredits ?? 0;
+  const walletCreditCost = convertNgnKoboToWalletCredits(selectedPlanDetails.priceKobo);
+  const walletCreditsShortfall = Math.max(walletCreditCost - walletAvailableCredits, 0);
 
   const {
     control,
@@ -773,21 +1000,27 @@ const RegisterItemWizard: React.FC = () => {
   const formValues = (useWatch({ control }) as FormValues) ?? defaultValues;
   const { name, serial, category, status } = formValues;
 
+  useEffect(() => {
+    if (selectedPlan === 'free' && selectedPaymentMethod !== 'cash') {
+      setSelectedPaymentMethod('cash');
+    }
+  }, [selectedPlan, selectedPaymentMethod]);
+
   // Prefill owner info from profile/user on mount
   const prefillAppliedRef = useRef(false);
   useEffect(() => {
     if (prefillAppliedRef.current) return;
 
-    const profile = profileData?.data;
+    const profile = profileData?.data?.profile;
     const user = currentUserData?.data?.user;
 
     if (profile || user) {
       // Only prefill if fields are empty (don't overwrite user input)
       const currentValues = getValues();
 
-      // Prefill owner name from profile display_name
-      if (!currentValues.owner && profile?.display_name) {
-        setValue('owner', profile.display_name, { shouldDirty: false });
+      // Prefill owner name from the shared profile
+      if (!currentValues.owner && profile?.name) {
+        setValue('owner', profile.name, { shouldDirty: false });
       }
 
       // Prefill email from auth user
@@ -795,9 +1028,9 @@ const RegisterItemWizard: React.FC = () => {
         setValue('email', user.email, { shouldDirty: false });
       }
 
-      // Prefill phone from next_of_kin_phone (as a fallback contact)
-      if (!currentValues.phone && profile?.next_of_kin_phone) {
-        setValue('phone', profile.next_of_kin_phone, { shouldDirty: false });
+      // Prefill phone from the shared profile
+      if (!currentValues.phone && profile?.phoneNumber) {
+        setValue('phone', profile.phoneNumber, { shouldDirty: false });
       }
 
       prefillAppliedRef.current = true;
@@ -808,9 +1041,26 @@ const RegisterItemWizard: React.FC = () => {
   const nextEnabled = useMemo(() => {
     if (step === 0) return !!name.trim() && !!serial.trim() && serial.trim().length >= 4;
     if (step === 1) return !!category && !!status;
-    if (step === 4) return !!name.trim() && !!serial.trim();
+    if (step === 4) {
+      if (!name.trim() || !serial.trim()) return false;
+      if (selectedPlan !== 'free' && selectedPaymentMethod === 'wallet') {
+        return !isWalletSummaryLoading && walletAvailableCredits >= walletCreditCost;
+      }
+      return true;
+    }
     return true;
-  }, [step, name, serial, category, status]);
+  }, [
+    step,
+    name,
+    serial,
+    category,
+    status,
+    selectedPlan,
+    selectedPaymentMethod,
+    isWalletSummaryLoading,
+    walletAvailableCredits,
+    walletCreditCost,
+  ]);
 
   // Navigation
   const go = useCallback((direction: 1 | -1) => {
@@ -886,60 +1136,172 @@ const RegisterItemWizard: React.FC = () => {
     [formValues.images, setValue]
   );
 
-  // Credit check
-  const availableCredits = credits?.data?.available ?? 0;
-  const hasCredit = availableCredits > 0;
+  const resetCheckoutState = useCallback(() => {
+    AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+    setPaymentVisible(false);
+    setPaymentUrl(undefined);
+    setPaymentRef(undefined);
+    setPaymentVerified(false);
+    setPaymentOutcome(null);
+    setPaymentOutcomeMessage(null);
+  }, []);
 
-  // Payment launch
-  const launchPayment = useCallback(
-    (email: string) => {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        Alert.alert('Invalid Email', 'Please provide a valid email address in the Contact step.');
-        return;
+  const cacheCheckoutArtifacts = useCallback(
+    (artifacts: CheckoutArtifactsSnapshot) => {
+      if (artifacts.coverage?.id) {
+        queryClient.setQueryData([QUERY_KEYS.getCoverage, artifacts.coverage.id], artifacts.coverage);
       }
 
-      // Store the form data before launching payment to prevent double submissions
-      const currentValues = getValues();
-      AsyncStorage.setItem(
-        PENDING_REGISTRATION_KEY,
-        JSON.stringify({
-          values: currentValues,
-          ts: Date.now(),
-        })
-      ).catch(() => {});
+      if (artifacts.billingReceipt?.receiptNumber) {
+        queryClient.setQueryData(
+          [QUERY_KEYS.getBillingReceipt, artifacts.billingReceipt.receiptNumber],
+          artifacts.billingReceipt,
+        );
+      }
+    },
+    [queryClient],
+  );
 
-      startPayment(email, {
-        onSuccess: (resp) => {
-          if (!resp?.data) {
-            Alert.alert('Payment init failed', resp?.message || 'Unable to start payment');
-            return;
-          }
-          setPaymentUrl(resp.data.authorization_url);
-          setPaymentRef(resp.data.reference);
-          setPaymentVisible(true);
-
-          AsyncStorage.setItem(
-            PENDING_PAYMENT_KEY,
-            JSON.stringify({
-              reference: resp.data.reference,
-              email,
-              amount: resp.data.amount,
-              ts: Date.now(),
-            })
-          ).catch(() => {});
-        },
-        onError: (err) => {
-          const msg = err instanceof Error ? err.message : 'Unable to start payment';
-          Alert.alert('Payment init failed', msg);
+  const openArtifactsScreen = useCallback((artifacts: CheckoutArtifactsSnapshot) => {
+    if (artifacts.billingReceipt?.receiptNumber) {
+      router.push({
+        pathname: '/items/receipts/[receiptNumber]' as any,
+        params: {
+          receiptNumber: artifacts.billingReceipt.receiptNumber,
+          snapshot: encodeSnapshotParam(artifacts),
         },
       });
+      return;
+    }
+
+    if (artifacts.coverage?.id) {
+      router.push({
+        pathname: '/items/coverage/[coverageId]' as any,
+        params: {
+          coverageId: artifacts.coverage.id,
+          snapshot: encodeSnapshotParam(artifacts),
+        },
+      });
+      return;
+    }
+
+    router.push({
+      pathname: '/items/[id]',
+      params: { id: artifacts.property.id },
+    });
+  }, []);
+
+  const finalizeSuccessfulRegistration = useCallback(
+    (
+      message: string,
+      options?: {
+        showAlert?: boolean;
+        artifacts?: CheckoutArtifactsSnapshot | null;
+      },
+    ) => {
+      if (options?.artifacts) {
+        cacheCheckoutArtifacts(options.artifacts);
+      }
+
+      if (options?.showAlert !== false) {
+        Alert.alert(
+          'Success!',
+          message,
+          [
+            options?.artifacts
+              ? {
+                  text: options.artifacts.billingReceipt ? 'View Receipt' : 'View Coverage',
+                  onPress: () => openArtifactsScreen(options.artifacts!),
+                }
+              : null,
+            { text: options?.artifacts ? 'Later' : 'OK', onPress: () => {} },
+          ].filter(Boolean) as { text: string; onPress: () => void }[],
+        );
+      }
+      reset({ ...defaultValues, category: formValues.category, status: formValues.status });
+      setStep(0);
+      setSelectedPlan('free');
+      setSelectedPaymentMethod('cash');
+      setRegistrationInProgress(false);
+      prefillAppliedRef.current = false;
+      resetCheckoutState();
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getWalletSummary] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getWalletTransactions] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getReferralSummary] });
+
+      if (options?.showAlert === false && options?.artifacts) {
+        openArtifactsScreen(options.artifacts);
+      }
     },
-    [startPayment, getValues]
+    [
+      cacheCheckoutArtifacts,
+      formValues.category,
+      formValues.status,
+      openArtifactsScreen,
+      queryClient,
+      reset,
+      resetCheckoutState,
+    ],
+  );
+
+  const buildPropertySummaryFromForm = useCallback(
+    (fallback?: PendingPaymentSnapshot['property']) => {
+      const values = getValues();
+      const images = values.images ?? [];
+
+      return createPropertySummary({
+        id: fallback?.id ?? '',
+        name: values.name.trim() || fallback?.name || 'Registered Property',
+        type: values.category ?? fallback?.type ?? 'Other',
+        serialNumber: values.serial.trim() || fallback?.serialNumber || 'Not available',
+        photoUrl: images[0]?.uri ?? fallback?.photoUrl ?? null,
+        dateRegistered: fallback?.dateRegistered ?? new Date().toISOString(),
+      });
+    },
+    [getValues],
+  );
+
+  const buildArtifactsFromVerification = useCallback(
+    (
+      completed: Extract<NonNullable<Awaited<ReturnType<typeof verifyCheckout>>['data']>, { outcome: 'completed' }>,
+      fallbackProperty?: PendingPaymentSnapshot['property'],
+      fallbackPlanCode?: PropertyPlanCode,
+    ) => {
+      const property = {
+        ...buildPropertySummaryFromForm(fallbackProperty),
+        id: completed.propertyId,
+      };
+
+      const coverage =
+        completed.coverage
+          ? decorateCoverageSnapshot(completed.coverage, property)
+          : buildCoverageSnapshot({
+              coverageId: completed.coverageId,
+              property,
+              userId: currentUserId,
+              planCode: fallbackPlanCode ?? 'monthly',
+              paystackReference: paymentRef ?? null,
+            });
+
+      const billingReceipt = completed.billingReceipt
+        ? decorateBillingReceiptSnapshot(completed.billingReceipt, property, coverage)
+        : null;
+
+      return buildArtifactsSnapshot({
+        checkoutSessionId: completed.checkoutSessionId,
+        property,
+        coverage,
+        billingReceipt,
+      });
+    },
+    [buildPropertySummaryFromForm, currentUserId, paymentRef],
   );
 
   // Submit registration
   const submitRegistration = useCallback(
-    async (values: FormValues, skipPaymentCheck?: boolean) => {
+    async (values: FormValues) => {
       // Prevent double submissions
       if (submitting || registrationInProgress) {
         console.log('Registration already in progress, skipping');
@@ -950,127 +1312,237 @@ const RegisterItemWizard: React.FC = () => {
       setRegistrationInProgress(true);
 
       try {
-        // Always refresh credits from server
-        const latest = await refetchCredits();
-        const serverCredits = latest?.data?.data?.available ?? 0;
-        const hasServerCredit = serverCredits > 0;
+        // Upload images
+        const directAuthToken = await getToken({ skipCache: true });
+        const processedImages = await uploadLocalImages(values.images ?? [], directAuthToken);
+        setValue('images', processedImages, { shouldDirty: true });
+        const propertySummary = createPropertySummary({
+          id: '',
+          name: values.name.trim(),
+          type: values.category,
+          serialNumber: values.serial.trim(),
+          photoUrl: processedImages[0]?.uri ?? null,
+          dateRegistered: new Date().toISOString(),
+        });
 
-        if (!skipPaymentCheck && !hasServerCredit) {
-          const email = values.email?.includes('@') ? values.email : undefined;
-          if (!email) {
-            Alert.alert(
-              'Email required',
-              'Provide an email address in Contact step to continue to payment.'
-            );
-            setSubmitting(false);
-            setRegistrationInProgress(false);
-            return;
+        const payload: PropertyCheckoutPayload = {
+          name: propertySummary.name,
+          serial_number: propertySummary.serialNumber,
+          type: values.category,
+          status: mapLegacyStatusToPropertyStatus(values.status),
+          plan_code: selectedPlan,
+          payment_method: selectedPlan === 'free' ? undefined : selectedPaymentMethod,
+          description: values.description.trim() || null,
+          photo_url: propertySummary.photoUrl,
+          photo_urls: processedImages.map((img) => img.uri),
+          date_registered: propertySummary.dateRegistered,
+        };
+
+        const checkoutResponse = await startCheckout(payload);
+
+        if (checkoutResponse.error || !checkoutResponse.data) {
+          const message = checkoutResponse.message || 'Unable to start checkout right now.';
+          if (
+            selectedPlan === 'free' &&
+            typeof message === 'string' &&
+            message.toLowerCase().includes('free property upload')
+          ) {
+            setSelectedPlan('monthly');
           }
-          launchPayment(email);
-          setSubmitting(false);
+          Alert.alert('Checkout Failed', message);
           setRegistrationInProgress(false);
           return;
         }
 
-        // Upload images
-        const processedImages = await uploadLocalImages(values.images ?? []);
-        setValue('images', processedImages, { shouldDirty: true });
+        if (checkoutResponse.data.mode === 'free') {
+          const settledAt = new Date().toISOString();
+          const finalizedProperty = {
+            ...propertySummary,
+            id: checkoutResponse.data.propertyId,
+          };
+          const coverage = buildCoverageSnapshot({
+            coverageId: checkoutResponse.data.coverageId,
+            property: finalizedProperty,
+            userId: currentUserId,
+            planCode: selectedPlan,
+            settledAt,
+          });
 
-        const payload: Partial<Tables<'items'>> = {
-          name: values.name.trim(),
-          serial_number: values.serial.trim(),
-          category: values.category,
-          status: values.status,
-          description: values.description.trim() || null,
-          owner: values.owner.trim() || null,
-          email: values.email.trim() || null,
-          phone: values.phone.trim() || null,
-          images: processedImages.map((img) => img.uri),
-          fee: FEE_NGN,
-        };
+          finalizeSuccessfulRegistration('Your property has been registered successfully.', {
+            artifacts: buildArtifactsSnapshot({
+              checkoutSessionId: checkoutResponse.data.checkoutSessionId,
+              property: finalizedProperty,
+              coverage,
+              settledAt,
+            }),
+          });
+          return;
+        }
 
-        createItem(payload, {
-          onSuccess: (data) => {
-            if (data.error) {
-              Alert.alert('Registration Failed', data?.message);
-              setRegistrationInProgress(false);
-              return;
-            }
+        if (checkoutResponse.data.mode === 'wallet') {
+          const settledAt = new Date().toISOString();
+          const finalizedProperty = {
+            ...propertySummary,
+            id: checkoutResponse.data.propertyId,
+          };
+          const coverage = buildCoverageSnapshot({
+            coverageId: checkoutResponse.data.coverageId,
+            property: finalizedProperty,
+            userId: currentUserId,
+            planCode: selectedPlan,
+            settledAt,
+          });
+          const billingReceipt = checkoutResponse.data.receiptNumber
+            ? decorateBillingReceiptSnapshot(
+                {
+                  id: `receipt_${checkoutResponse.data.receiptNumber}`,
+                  receiptNumber: checkoutResponse.data.receiptNumber,
+                  coverageId: coverage.id,
+                  checkoutSessionId: checkoutResponse.data.checkoutSessionId,
+                  paymentEventLogId: null,
+                  userId: currentUserId,
+                  propertyId: finalizedProperty.id,
+                  reference: null,
+                  planCode: selectedPlan,
+                  planName: selectedPlanDetails.name,
+                  amountKobo: selectedPlanDetails.priceKobo,
+                  currency: 'NGN',
+                  startsAt: settledAt,
+                  expiresAt: coverage.expiresAt,
+                  issuedAt: settledAt,
+                  createdAt: settledAt,
+                  updatedAt: settledAt,
+                  transactionStatus: 'Confirmed',
+                },
+                finalizedProperty,
+                coverage,
+              )
+            : null;
 
-            Alert.alert('Success!', 'Your item has been registered successfully.', [
-              { text: 'OK', onPress: () => {} },
-            ]);
+          finalizeSuccessfulRegistration(
+            `${formatWalletCredits(checkoutResponse.data.debitedCredits)} was used from your Catcher Wallet and your property is now registered.`,
+            {
+              artifacts: buildArtifactsSnapshot({
+                checkoutSessionId: checkoutResponse.data.checkoutSessionId,
+                property: finalizedProperty,
+                coverage,
+                billingReceipt,
+                settledAt,
+              }),
+            },
+          );
+          return;
+        }
 
-            // Clear everything
-            reset({ ...defaultValues, category: values.category, status: values.status });
-            setImgUrlInput('');
-            setStep(0);
-            AsyncStorage.removeItem(PAID_PAYMENT_REF_KEY).catch(() => {});
-            AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
-            AsyncStorage.removeItem(PENDING_REGISTRATION_KEY).catch(() => {});
-            setPaidRefFromStorage(null);
-            setPaymentVerified(false);
-            setRegistrationInProgress(false);
-            prefillAppliedRef.current = false; // Allow prefill again for next registration
+        setPaymentUrl(checkoutResponse.data.authorizationUrl);
+        setPaymentRef(checkoutResponse.data.reference);
+        setPaymentOutcome(null);
+        setPaymentOutcomeMessage(null);
+        setPaymentVerified(false);
+        setPaymentVisible(true);
+        setRegistrationInProgress(false);
 
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCredits] });
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
-          },
-          onError: (error) => {
-            const message =
-              error instanceof Error
-                ? error.message
-                : 'Unable to register item right now. Please try again.';
-            Alert.alert('Registration Failed', message);
-            setRegistrationInProgress(false);
-          },
-        });
+        AsyncStorage.setItem(
+          PENDING_PAYMENT_KEY,
+          JSON.stringify({
+            reference: checkoutResponse.data.reference,
+            checkoutSessionId: checkoutResponse.data.checkoutSessionId,
+            planCode: selectedPlan,
+            amount: selectedPlanDetails.priceKobo,
+            ts: Date.now(),
+            property: propertySummary,
+          } satisfies PendingPaymentSnapshot)
+        ).catch(() => {});
       } catch (error) {
         const message =
           error instanceof Error
             ? error.message
-            : 'Unable to upload images right now. Please try again.';
-        Alert.alert('Upload Failed', message);
+            : 'Unable to start property checkout right now. Please try again.';
+        Alert.alert('Checkout Failed', message);
         setRegistrationInProgress(false);
       } finally {
         setSubmitting(false);
-        setPaymentVisible(false);
       }
     },
     [
-      reset,
+      finalizeSuccessfulRegistration,
+      getToken,
+      selectedPlan,
+      selectedPaymentMethod,
+      selectedPlanDetails.priceKobo,
+      selectedPlanDetails.name,
+      currentUserId,
       setValue,
       submitting,
       registrationInProgress,
-      createItem,
-      launchPayment,
-      refetchCredits,
-      FEE_NGN,
-      queryClient,
+      startCheckout,
     ]
   );
 
   // Payment completion handler
   const handlePaymentCompleted = useCallback(
-    (url: string) => {
-      if (!paymentRef || registrationInProgress) return;
+    async (url: string) => {
+      const urlOutcome = inferPaymentUrlOutcome(url);
 
-      checkPayment(paymentRef, {
-        onSuccess: (resp) => {
-          if (resp?.data?.verified) {
-            setPaymentVerified(true);
-            AsyncStorage.setItem(PAID_PAYMENT_REF_KEY, paymentRef).catch(() => {});
-            AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
-            setPaidRefFromStorage(paymentRef);
+      if (urlOutcome === 'cancelled') {
+        AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+        setPaymentOutcome('cancelled');
+        setPaymentOutcomeMessage('This checkout was cancelled. No charges were made.');
+        return;
+      }
 
-            // Refresh credits and submit
-            queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCredits] });
-            submitRegistration(formValues, true);
-          }
-        },
-      });
+      if (!paymentRef) {
+        return;
+      }
+
+      try {
+        setPaymentOutcome(null);
+        setPaymentOutcomeMessage(null);
+        const verification = await verifyCheckout(paymentRef);
+
+        if (verification.data?.outcome === 'completed') {
+          const artifacts = buildArtifactsFromVerification(verification.data, buildPropertySummaryFromForm(), selectedPlan);
+          setPaymentVerified(true);
+          setPaymentOutcome('completed');
+          setPaymentOutcomeMessage('Payment confirmed and your property has been registered.');
+          setTimeout(() => {
+            finalizeSuccessfulRegistration('Payment confirmed and your property has been registered.', {
+              showAlert: false,
+              artifacts,
+            });
+          }, 1200);
+          return;
+        }
+
+        if (verification.data?.outcome === 'pending') {
+          setPaymentOutcome('pending');
+          setPaymentOutcomeMessage(
+            verification.data.message || 'Your payment is still being confirmed. The webhook will keep updating it.'
+          );
+          return;
+        }
+
+        if (verification.data?.outcome === 'review') {
+          setPaymentOutcome('review');
+          setPaymentOutcomeMessage(
+            verification.data.message || 'Your payment needs additional review. We will keep checking in the background.'
+          );
+          return;
+        }
+
+        AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+        setPaymentOutcome(urlOutcome === 'failed' ? 'failed' : 'failed');
+        setPaymentOutcomeMessage(
+          verification.data?.message || verification.message || 'We could not confirm this payment.'
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'We could not verify the payment right now.';
+        setPaymentOutcome(urlOutcome === 'review' ? 'review' : 'pending');
+        setPaymentOutcomeMessage(message);
+      }
     },
-    [paymentRef, checkPayment, formValues, submitRegistration, registrationInProgress, queryClient]
+    [buildArtifactsFromVerification, buildPropertySummaryFromForm, finalizeSuccessfulRegistration, paymentRef, selectedPlan, verifyCheckout]
   );
 
   // Recover pending payment on mount/resume
@@ -1079,30 +1551,54 @@ const RegisterItemWizard: React.FC = () => {
 
     const recover = async () => {
       try {
-        const paidRef = await AsyncStorage.getItem(PAID_PAYMENT_REF_KEY);
-        if (!mounted) return;
-        if (paidRef) setPaidRefFromStorage(paidRef);
-
         const pendingRaw = await AsyncStorage.getItem(PENDING_PAYMENT_KEY);
         if (!pendingRaw) return;
 
-        const pending = JSON.parse(pendingRaw || '{}');
+        const pending = JSON.parse(pendingRaw || '{}') as Partial<PendingPaymentSnapshot>;
         const ref: string | undefined = pending?.reference;
         if (!ref) return;
 
         // Verify silently
-        checkPayment(ref, {
-          onSuccess: (resp) => {
-            if (!mounted) return;
-            if (resp?.data?.verified) {
-              setPaymentVerified(true);
-              AsyncStorage.setItem(PAID_PAYMENT_REF_KEY, ref).catch(() => {});
-              AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
-              setPaidRefFromStorage(ref);
-              queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCredits] });
-            }
-          },
-        });
+        const verification = await verifyCheckout(ref);
+        if (!mounted) return;
+
+        if (verification.data?.outcome === 'completed') {
+          setPaymentRef(ref);
+          setPaymentVerified(true);
+          finalizeSuccessfulRegistration('Payment confirmed and your property has been registered.', {
+            artifacts: buildArtifactsFromVerification(
+              verification.data,
+              pending.property,
+              pending.planCode,
+            ),
+          });
+        }
+
+        if (verification.data?.outcome === 'pending') {
+          setPaymentOutcome('pending');
+          setPaymentOutcomeMessage(
+            verification.data.message || 'Your payment is still being confirmed. We will keep checking automatically.'
+          );
+        }
+
+        if (verification.data?.outcome === 'review') {
+          setPaymentOutcome('review');
+          setPaymentOutcomeMessage(
+            verification.data.message || 'Your payment is under review. We will keep checking automatically.'
+          );
+        }
+
+        if (verification.data?.outcome === 'failed') {
+          setPaymentOutcome('failed');
+          setPaymentOutcomeMessage(
+            verification.data.message || 'This payment was not completed.'
+          );
+          AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+        }
+
+        if (verification.data?.outcome === 'not_found') {
+          AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+        }
       } catch {
         // noop
       }
@@ -1118,7 +1614,7 @@ const RegisterItemWizard: React.FC = () => {
       mounted = false;
       sub.remove();
     };
-  }, [checkPayment, queryClient]);
+  }, [buildArtifactsFromVerification, finalizeSuccessfulRegistration, verifyCheckout]);
 
   const reviewSubmitHandler = handleSubmit((vals) => submitRegistration(vals));
 
@@ -1333,7 +1829,7 @@ const RegisterItemWizard: React.FC = () => {
                   <View className="flex-row items-center">
                     <Ionicons name="warning" size={16} color="#f59e0b" />
                     <Text className="text-xs text-amber-600 ml-2 flex-1">
-                      A valid email is required for payment processing.
+                      Adding an email helps with payment receipts and recovery support, but checkout will use your signed-in account.
                     </Text>
                   </View>
                 </LinearGradient>
@@ -1377,6 +1873,24 @@ const RegisterItemWizard: React.FC = () => {
                   icon="shield-outline"
                   delay={200}
                 />
+                <ReviewRow
+                  label="Plan"
+                  value={`${selectedPlanDetails.name} • ${formatPlanPrice(selectedPlanDetails.priceKobo)}`}
+                  icon="card-outline"
+                  delay={225}
+                />
+                {selectedPlan !== 'free' ? (
+                  <ReviewRow
+                    label="Payment"
+                    value={
+                      selectedPaymentMethod === 'wallet'
+                        ? `Catcher Security Credit • ${formatWalletCredits(walletCreditCost)}`
+                        : `Cash / Paystack • ${formatNgnFromKobo(selectedPlanDetails.priceKobo)}`
+                    }
+                    icon={selectedPaymentMethod === 'wallet' ? 'wallet-outline' : 'cash-outline'}
+                    delay={235}
+                  />
+                ) : null}
                 <ReviewRow label="Owner" value={formValues.owner} icon="person-outline" delay={250} />
                 <ReviewRow label="Email" value={formValues.email} icon="mail-outline" delay={300} />
                 <ReviewRow label="Phone" value={formValues.phone} icon="call-outline" delay={350} />
@@ -1389,7 +1903,31 @@ const RegisterItemWizard: React.FC = () => {
               </BlurView>
             </Animated.View>
 
-            <PaymentCard fee={FEE_NGN} hasCredit={hasCredit} theme={theme} colors={colors} />
+            <Animated.View entering={FadeInDown.delay(200)} className="mt-4">
+              <Text className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Choose A Plan
+              </Text>
+              {(['free', 'monthly', 'yearly'] as PropertyPlanCode[]).map((planCode) => (
+                <PlanOptionCard
+                  key={planCode}
+                  code={planCode}
+                  selected={selectedPlan === planCode}
+                  onPress={() => setSelectedPlan(planCode)}
+                />
+              ))}
+            </Animated.View>
+
+            <PaymentCard
+              selectedPlan={selectedPlan}
+              selectedPaymentMethod={selectedPaymentMethod}
+              onSelectPaymentMethod={setSelectedPaymentMethod}
+              walletAvailableCredits={walletAvailableCredits}
+              walletCreditCost={walletCreditCost}
+              walletCreditsShortfall={walletCreditsShortfall}
+              isWalletLoading={isWalletSummaryLoading}
+              theme={theme}
+              colors={colors}
+            />
           </Animated.View>
         );
 
@@ -1398,7 +1936,7 @@ const RegisterItemWizard: React.FC = () => {
     }
   };
 
-  const isProcessing = submitting || isInitPay || isVerifyPay || isCreating;
+  const isProcessing = submitting || isStartingCheckout || isVerifyPay;
 
   return (
     <KeyboardAvoidingView
@@ -1434,14 +1972,16 @@ const RegisterItemWizard: React.FC = () => {
           <StepIndicator step={step} total={5} colors={colors} />
         </Animated.View>
 
-        {/* Fee Banner */}
-        {!hasCredit && step < 4 && (
+        {/* Plan Banner */}
+        {step < 4 && (
           <Animated.View entering={FadeInDown} className="mb-5">
             <LinearGradient
               colors={
-                theme === 'dark'
-                  ? ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']
-                  : ['rgba(99, 102, 241, 0.08)', 'rgba(139, 92, 246, 0.03)']
+                selectedPlan === 'free'
+                  ? ['rgba(16, 185, 129, 0.1)', 'rgba(5, 150, 105, 0.05)']
+                  : theme === 'dark'
+                    ? ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']
+                    : ['rgba(99, 102, 241, 0.08)', 'rgba(139, 92, 246, 0.03)']
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
@@ -1451,49 +1991,29 @@ const RegisterItemWizard: React.FC = () => {
                 flexDirection: 'row',
                 alignItems: 'center',
                 borderWidth: 1,
-                borderColor: 'rgba(99, 102, 241, 0.2)',
+                borderColor:
+                  selectedPlan === 'free' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.2)',
               }}
             >
-              <View className="w-8 h-8 rounded-xl bg-primary/20 items-center justify-center mr-3">
-                <Ionicons name="card" size={16} color={colors.primary} />
+              <View
+                className={`w-8 h-8 rounded-xl items-center justify-center mr-3 ${
+                  selectedPlan === 'free' ? 'bg-emerald-500/20' : 'bg-primary/20'
+                }`}
+              >
+                <Ionicons
+                  name={selectedPlan === 'free' ? 'sparkles' : 'card'}
+                  size={16}
+                  color={selectedPlan === 'free' ? '#10b981' : colors.primary}
+                />
               </View>
               <View className="flex-1">
-                <Text className="text-xs font-semibold text-primary">
-                  Registration Fee: ₦{FEE_NGN.toLocaleString()}
+                <Text className={`text-xs font-semibold ${selectedPlan === 'free' ? 'text-emerald-600' : 'text-primary'}`}>
+                  Selected Plan: {selectedPlanDetails.name} • {formatPlanPrice(selectedPlanDetails.priceKobo)}
                 </Text>
                 <Text className="text-[11px] text-muted-foreground">
-                  Secure payment via Paystack
-                </Text>
-              </View>
-            </LinearGradient>
-          </Animated.View>
-        )}
-
-        {/* Credit Banner */}
-        {hasCredit && (
-          <Animated.View entering={FadeInDown} className="mb-5">
-            <LinearGradient
-              colors={['rgba(16, 185, 129, 0.1)', 'rgba(5, 150, 105, 0.05)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{
-                padding: 14,
-                borderRadius: 16,
-                flexDirection: 'row',
-                alignItems: 'center',
-                borderWidth: 1,
-                borderColor: 'rgba(16, 185, 129, 0.3)',
-              }}
-            >
-              <View className="w-8 h-8 rounded-xl bg-emerald-500/20 items-center justify-center mr-3">
-                <Ionicons name="checkmark-circle" size={16} color="#10b981" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-xs font-semibold text-emerald-600">
-                  {availableCredits} Credit{availableCredits > 1 ? 's' : ''} Available
-                </Text>
-                <Text className="text-[11px] text-muted-foreground">
-                  No payment required for this registration
+                  {step === 4
+                    ? 'Review and continue with this plan'
+                    : 'You can change your plan on the review step'}
                 </Text>
               </View>
             </LinearGradient>
@@ -1513,8 +2033,8 @@ const RegisterItemWizard: React.FC = () => {
           onBack={() => go(-1)}
           onNext={() => go(1)}
           onSubmit={reviewSubmitHandler}
-          hasCredit={hasCredit}
-          fee={FEE_NGN}
+          selectedPlan={selectedPlan}
+          selectedPaymentMethod={selectedPaymentMethod}
         />
       </View>
 
@@ -1544,8 +2064,14 @@ const RegisterItemWizard: React.FC = () => {
       <PaystackSheet
         visible={paymentVisible}
         authorizationUrl={paymentUrl}
-        meta={{ email: formValues.email, phone: formValues.phone, amount: FEE_KOBO }}
+        meta={{
+          email: formValues.email || currentUserData?.data?.user?.email || undefined,
+          phone: formValues.phone || undefined,
+          amount: selectedPlanDetails.priceKobo,
+        }}
         success={paymentVerified}
+        outcome={paymentOutcome}
+        outcomeMessage={paymentOutcomeMessage}
         onClose={() => setPaymentVisible(false)}
         onCompleted={handlePaymentCompleted}
       />

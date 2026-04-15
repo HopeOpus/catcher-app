@@ -2,7 +2,6 @@ import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import RegisterItemWizard from '@/components/item/RegisterItemWizard';
-import StackHeader from '@/components/header.stack';
 
 const CreateItemScreen = () => {
   const { theme } = useThemedColors();

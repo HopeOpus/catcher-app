@@ -1,9 +1,11 @@
 import StackHeader from "@/components/header.stack";
-import { CATEGORIES, STATUSES } from "@/components/item/register/constants";
+import { CATEGORIES } from "@/components/item/register/constants";
 import { uploadLocalImages } from "@/components/item/register/storage";
 import type { Img } from "@/components/item/register/types";
 import { useThemedColors } from "@/hooks/useThemedColors";
-import { useDeleteItem, useGetItem, useUpdateItem } from "@/services/api-hooks";
+import { getPropertyImageUrls, PROPERTY_STATUS_UI } from "@/lib/property-dto";
+import { useDeleteProperty, useGetProperty, useUpdateProperty } from "@/services/api-hooks";
+import type { PropertyStatus, PropertyType, PropertyWritePayload } from "@/types/mobile-api";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as ImagePicker from "expo-image-picker";
@@ -12,7 +14,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
-  Dimensions,
   Image,
   Pressable,
   ScrollView,
@@ -31,38 +32,12 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // ============================================================================
 // STATUS CONFIGURATION
 // ============================================================================
-const statusConfig = {
-  safe: {
-    label: "Safe",
-    icon: "shield-checkmark" as const,
-    color: "#10b981",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/30",
-    gradient: ["#059669", "#10b981"] as [string, string],
-  },
-  stolen: {
-    label: "Stolen",
-    icon: "alert-circle" as const,
-    color: "#ef4444",
-    bg: "bg-red-500/10",
-    border: "border-red-500/30",
-    gradient: ["#dc2626", "#ef4444"] as [string, string],
-  },
-  unknown: {
-    label: "Unknown",
-    icon: "help-circle" as const,
-    color: "#f59e0b",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/30",
-    gradient: ["#d97706", "#f59e0b"] as [string, string],
-  },
-};
+const PROPERTY_STATUSES: PropertyStatus[] = ["Active", "Stolen", "Flagged"];
 
 // ============================================================================
 // CATEGORY ICONS
@@ -207,13 +182,13 @@ const CategoryChip: React.FC<{
 // STATUS SELECTOR CARD
 // ============================================================================
 const StatusSelectorCard: React.FC<{
-  status: string;
+  status: PropertyStatus;
   isSelected: boolean;
   onPress: () => void;
   index: number;
   theme: string;
 }> = ({ status, isSelected, onPress, index, theme }) => {
-  const config = statusConfig[status as keyof typeof statusConfig];
+  const config = PROPERTY_STATUS_UI[status];
   const scale = useSharedValue(1);
 
   const handlePressIn = () => {
@@ -472,10 +447,10 @@ const NotFoundState: React.FC<{ colors: any }> = ({ colors }) => (
       <Ionicons name="cube-outline" size={36} color={colors.mutedForeground} />
     </View>
     <Text className="text-lg font-semibold text-foreground mb-2">
-      Item not found
+      Property not found
     </Text>
     <Text className="text-sm text-muted-foreground text-center mb-6">
-      This item may have been deleted or you don`t have access to view it.
+      This property may have been deleted or you don`t have access to view it.
     </Text>
     <TouchableOpacity
       onPress={() => router.replace("/items")}
@@ -492,15 +467,15 @@ const NotFoundState: React.FC<{ colors: any }> = ({ colors }) => (
 const ItemDetailScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { theme, colors } = useThemedColors();
-  const { data, isLoading, isFetching } = useGetItem(id);
+  const { data, isLoading } = useGetProperty(id);
   const item = data?.data;
-  const { mutate: updateItem, isPending: saving } = useUpdateItem();
-  const { mutate: removeItem, isPending: deleting } = useDeleteItem();
+  const { mutate: updateProperty, isPending: saving } = useUpdateProperty();
+  const { mutate: removeProperty, isPending: deleting } = useDeleteProperty();
 
   const [name, setName] = useState(item?.name ?? "");
   const [serial, setSerial] = useState(item?.serial_number ?? "");
-  const [category, setCategory] = useState(item?.category ?? CATEGORIES[0]);
-  const [status, setStatus] = useState(item?.status ?? STATUSES[0]);
+  const [category, setCategory] = useState<PropertyType>((item?.type ?? CATEGORIES[0]) as PropertyType);
+  const [status, setStatus] = useState<PropertyStatus>(item?.status ?? "Active");
   const [description, setDescription] = useState(item?.description ?? "");
   const [images, setImages] = useState<Img[]>([]);
 
@@ -508,17 +483,10 @@ const ItemDetailScreen = () => {
     if (item) {
       setName(item.name || "");
       setSerial(item.serial_number || "");
-      setCategory(item.category || CATEGORIES[0]);
-      setStatus(item.status || STATUSES[0]);
+      setCategory((item.type || CATEGORIES[0]) as PropertyType);
+      setStatus(item.status || "Active");
       setDescription(item.description || "");
-      const arr: string[] = (item as any).images || [];
-      const initial = (
-        arr.length
-          ? arr
-          : (item as any).image_url
-            ? [(item as any).image_url]
-            : []
-      ).map(
+      const initial = getPropertyImageUrls(item).map(
         (url: string) =>
           ({ id: url, kind: "url", uri: url, base64: null }) as Img,
       );
@@ -527,8 +495,7 @@ const ItemDetailScreen = () => {
   }, [item]);
 
   const coverUrl = images.length ? images[0].uri : null;
-  const currentStatus =
-    statusConfig[status as keyof typeof statusConfig] || statusConfig.unknown;
+  const currentStatus = PROPERTY_STATUS_UI[status];
 
   const pickImages = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -575,32 +542,32 @@ const ItemDetailScreen = () => {
       setImages(processed);
       const urls = processed.map((i) => i.uri);
 
-      const payload: any = {
+      const payload: PropertyWritePayload = {
         name: name.trim(),
         serial_number: serial.trim(),
-        category,
+        type: category,
         status,
         description: description.trim() || null,
-        images: urls,
-        image_url: urls[0] || null,
+        photo_urls: urls,
+        photo_url: urls[0] || null,
       };
-      updateItem(
+      updateProperty(
         { id: item.id, data: payload },
         {
           onSuccess: (resp) => {
             if (resp.error) {
               Alert.alert(
                 "Update failed",
-                resp.message || "Could not update item",
+                resp.message || "Could not update property",
               );
               return;
             }
-            Alert.alert("Success", "Your item has been updated successfully.");
+            Alert.alert("Success", "Your property has been updated successfully.");
           },
           onError: (e) =>
             Alert.alert(
               "Update failed",
-              e instanceof Error ? e.message : "Could not update item",
+              e instanceof Error ? e.message : "Could not update property",
             ),
         },
       );
@@ -613,15 +580,15 @@ const ItemDetailScreen = () => {
   const onDelete = () => {
     if (!item) return;
     Alert.alert(
-      "Delete Item",
-      "This action cannot be undone. Are you sure you want to delete this item?",
+      "Delete Property",
+      "This action cannot be undone. Are you sure you want to delete this property?",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
           onPress: () => {
-            removeItem(item.id, {
+            removeProperty(item.id, {
               onSuccess: (resp) => {
                 if (resp.error) {
                   Alert.alert(
@@ -649,7 +616,7 @@ const ItemDetailScreen = () => {
       className={`flex-1 ${theme} bg-background`}
       edges={["bottom"]}
     >
-      <StackHeader title={name || "Item Details"} />
+      <StackHeader title={name || "Property Details"} />
 
       {isLoading ? (
         <SkeletonLoader theme={theme} />
@@ -686,7 +653,7 @@ const ItemDetailScreen = () => {
             {/* Status badge overlay */}
             <View className="absolute top-3 left-3">
               <View
-                className={`flex-row items-center px-3 py-1.5 rounded-full ${currentStatus.bg} border ${currentStatus.border}`}
+                className={`flex-row items-center px-3 py-1.5 rounded-full ${currentStatus.bgClassName} border ${currentStatus.borderClassName}`}
                 style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
               >
                 <Ionicons
@@ -792,7 +759,7 @@ const ItemDetailScreen = () => {
                   color={colors.mutedForeground}
                 />
                 <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
-                  Category
+                  Type
                 </Text>
               </View>
               <View className="flex-row flex-wrap">
@@ -801,7 +768,7 @@ const ItemDetailScreen = () => {
                     key={c}
                     category={c}
                     isSelected={category === c}
-                    onPress={() => setCategory(c)}
+                    onPress={() => setCategory(c as PropertyType)}
                     index={index}
                   />
                 ))}
@@ -820,7 +787,7 @@ const ItemDetailScreen = () => {
                 </Text>
               </View>
               <View className="flex-row gap-2">
-                {STATUSES.map((s, index) => (
+                {PROPERTY_STATUSES.map((s, index) => (
                   <StatusSelectorCard
                     key={s}
                     status={s}

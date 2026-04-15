@@ -66,7 +66,7 @@ const Login = () => {
     slideUp.value = withTiming(0, { duration: 600 })
     logoScale.value = withDelay(200, withSpring(1, { damping: 15, stiffness: 200 }))
     formScale.value = withDelay(400, withSpring(1, { damping: 12, stiffness: 150 }))
-  }, [])
+  }, [fadeIn, formScale, logoScale, slideUp])
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: fadeIn.value,
@@ -130,7 +130,19 @@ const Login = () => {
     try {
       const payload = { ...formData, email: formData.email.trim().toLowerCase() }
       setAuthError(null)
-      await signIn(payload)
+      const result = await signIn(payload)
+
+      if (result.status === 'needs_second_factor' && result.strategy === 'email_code') {
+        router.push({
+          pathname: '/auth/verify-email',
+          params: {
+            email: payload.email,
+            mode: 'sign-in',
+          },
+        })
+        return
+      }
+
       // Mark that user has logged in
       await AsyncStorage.setItem(HAS_LOGGED_IN_KEY, 'true')
       router.push('/(tabs)/home')
@@ -159,8 +171,12 @@ const Login = () => {
     }
   }
 
-  const inputAnimatedStyle = (hasError: boolean) => useAnimatedStyle(() => ({
-    borderWidth: withTiming(hasError ? 2 : 1, { duration: 200 })
+  const emailInputStyle = useAnimatedStyle(() => ({
+    borderWidth: withTiming(errors.email ? 2 : 1, { duration: 200 })
+  }))
+
+  const passwordInputStyle = useAnimatedStyle(() => ({
+    borderWidth: withTiming(errors.password ? 2 : 1, { duration: 200 })
   }))
 
   const shakeStyle = useAnimatedStyle(() => ({
@@ -177,7 +193,7 @@ const Login = () => {
     } else {
       spinner.value = 0
     }
-  }, [isPending, isOAuthPending])
+  }, [isOAuthPending, isPending, spinner])
 
   useEffect(() => {
     if (signInError) {
@@ -226,7 +242,7 @@ const Login = () => {
                   Email
                 </Text>
                 <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.email)]}
+                  style={[emailInputStyle]}
                   className={`rounded-xl flex-row items-center px-4 py-2.5 border ${
                     errors.email ? 'border-destructive/90' : 'border-border'
                   }`}
@@ -256,7 +272,7 @@ const Login = () => {
                   Password
                 </Text>
                 <Animated.View 
-                  style={[inputAnimatedStyle(!!errors.password)]}
+                  style={[passwordInputStyle]}
                   className={`rounded-xl flex-row items-center px-4 py-2.5 border-border/90 ${
                     errors.password ? 'border-destructive/60' : 'border-border'
                   }`}
@@ -370,7 +386,7 @@ const Login = () => {
             {/* Sign Up Link */}
             <View className="flex-row justify-center items-center mt-12">
               <Text className="text-sm text-muted-foreground">
-                Don't have an account?{' '}
+                Don&apos;t have an account?{' '}
               </Text>
               <TouchableOpacity onPress={() => router.push('/auth/register')}>
                 <Text className="text-sm text-primary font-semibold">

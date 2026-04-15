@@ -1,6 +1,6 @@
-import { COLORS } from '@/constants/colors'
+import { COLORS } from '@/constants/Colors'
 import { Ionicons } from '@expo/vector-icons'
-import { router, Stack } from 'expo-router'
+import { Stack } from 'expo-router'
 import React from 'react'
 import { Text, TouchableOpacity, useColorScheme, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'

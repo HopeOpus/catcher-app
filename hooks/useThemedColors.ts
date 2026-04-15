@@ -1,4 +1,4 @@
-import { COLORS } from '@/constants/colors';
+import { COLORS } from '@/constants/Colors';
 import { useColorScheme } from 'nativewind';
 
 export const useThemedColors = () => {

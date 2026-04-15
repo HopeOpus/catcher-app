@@ -42,13 +42,13 @@ const ForgotPassword = () => {
     slideUp.value = withTiming(0, { duration: 600 })
     iconScale.value = withDelay(200, withSpring(1, { damping: 15, stiffness: 200 }))
     formScale.value = withDelay(400, withSpring(1, { damping: 12, stiffness: 150 }))
-  }, [])
+  }, [fadeIn, formScale, iconScale, slideUp])
 
   useEffect(() => {
     if (success) {
       successScale.value = withSpring(1, { damping: 12, stiffness: 150 })
     }
-  }, [success])
+  }, [success, successScale])
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: fadeIn.value,
@@ -93,7 +93,7 @@ const ForgotPassword = () => {
     } else {
       spinner.value = 0
     }
-  }, [isPending])
+  }, [isPending, spinner])
 
   const validateEmail = (): boolean => {
     if (!email.trim()) {
@@ -119,7 +119,7 @@ const ForgotPassword = () => {
       await requestReset(email.trim().toLowerCase())
       setSuccess(true)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to send reset link. Please try again.'
+      const message = err instanceof Error ? err.message : 'Unable to send reset code. Please try again.'
       setError(message)
       triggerShake()
     }
@@ -152,7 +152,7 @@ const ForgotPassword = () => {
               Check Your Email
             </Text>
             <Text className="text-base text-muted-foreground text-center leading-6 mb-8 px-4">
-              We've sent a password reset link to{'\n'}
+              {"We've sent a password reset code to"}{'\n'}
               <Text className="text-foreground font-medium">{email}</Text>
             </Text>
 
@@ -165,7 +165,7 @@ const ForgotPassword = () => {
                 </View>
                 <View className="flex-1">
                   <Text className="text-sm font-medium text-foreground mb-1">
-                    Didn't receive the email?
+                    {"Didn't receive the code?"}
                   </Text>
                   <Text className="text-xs text-muted-foreground leading-5">
                     Check your spam folder or try again with a different email address.
@@ -262,7 +262,7 @@ const ForgotPassword = () => {
                   Forgot Password?
                 </Text>
                 <Text className="text-base text-muted-foreground text-center leading-6 px-4">
-                  No worries! Enter your email and we'll send you a reset link.
+                  {"No worries! Enter your email and we'll send you a reset code."}
                 </Text>
               </Animated.View>
 
@@ -335,7 +335,7 @@ const ForgotPassword = () => {
                         />
                       )}
                       <Text className="text-base font-semibold text-white">
-                        {isPending ? 'Sending...' : 'Send Reset Link'}
+                        {isPending ? 'Sending...' : 'Send Reset Code'}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -349,7 +349,7 @@ const ForgotPassword = () => {
                   <View className="flex-row items-center">
                     <Ionicons name="shield-checkmark-outline" size={18} color={colors.mutedForeground} />
                     <Text className="text-xs text-muted-foreground ml-2 flex-1 leading-4">
-                      For security, the reset link will expire in 1 hour. Make sure to check your spam folder.
+                      {"For security, the reset code will expire soon. Make sure to check your spam folder."}
                     </Text>
                   </View>
                 </Animated.View>

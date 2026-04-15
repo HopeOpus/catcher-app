@@ -55,20 +55,20 @@ const ResetPassword = () => {
     slideUp.value = withTiming(0, { duration: 600 })
     iconScale.value = withDelay(200, withSpring(1, { damping: 15, stiffness: 200 }))
     formScale.value = withDelay(400, withSpring(1, { damping: 12, stiffness: 150 }))
-  }, [])
+  }, [fadeIn, formScale, iconScale, slideUp])
 
   // Update email when params change (coming from forgot-password screen)
   useEffect(() => {
     if (params.email && !email) {
       setEmail(params.email)
     }
-  }, [params.email])
+  }, [email, params.email])
 
   useEffect(() => {
     if (success) {
       successScale.value = withSpring(1, { damping: 12, stiffness: 150 })
     }
-  }, [success])
+  }, [success, successScale])
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: fadeIn.value,
@@ -113,7 +113,7 @@ const ResetPassword = () => {
     } else {
       spinner.value = 0
     }
-  }, [isPending])
+  }, [isPending, spinner])
 
   const handleOtpChange = (value: string, index: number) => {
     if (error) setError(null)

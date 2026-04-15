@@ -14,9 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useColorScheme } from '@/hooks/useColorScheme'
 import { useThemedColors } from '@/hooks/useThemedColors'
-import { StatusBar } from 'expo-status-bar'
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useOAuth, useSignUp } from '@/services/auth-hooks'
+import { useSession } from '@/contexts/session-context'
 
 interface RegisterFormData {
   displayName: string
@@ -30,6 +30,8 @@ interface RegisterFormData {
 
 const Register = () => {
   const colorScheme = useColorScheme()
+  const params = useLocalSearchParams<{ ref?: string | string[] }>()
+  const { pendingReferralCode, setPendingReferralCode } = useSession()
   
   const [formData, setFormData] = useState<RegisterFormData>({
     displayName: '',
@@ -65,7 +67,17 @@ const Register = () => {
     slideUp.value = withTiming(0, { duration: 600 })
     logoScale.value = withDelay(200, withSpring(1, { damping: 15, stiffness: 200 }))
     formScale.value = withDelay(400, withSpring(1, { damping: 12, stiffness: 150 }))
-  }, [])
+  }, [fadeIn, formScale, logoScale, slideUp])
+
+  useEffect(() => {
+    const paramValue = Array.isArray(params.ref) ? params.ref[0] : params.ref
+
+    if (!paramValue) {
+      return
+    }
+
+    void setPendingReferralCode(paramValue)
+  }, [params.ref, setPendingReferralCode])
 
   const containerStyle = useAnimatedStyle(() => ({
     opacity: fadeIn.value,
@@ -202,9 +214,17 @@ const Register = () => {
         throw new Error((response as any).error?.message ?? 'Unable to create account right now.')
       }
 
+      if ((response as any)?.status === 'complete') {
+        router.replace('/(tabs)/home')
+        return
+      }
+
       setSuccessMessage('Account created successfully. Please verify your email to continue.')
       setTimeout(() => {
-        router.push('/auth/login')
+        router.push({
+          pathname: '/auth/verify-email' as any,
+          params: { email: payload.email } as any,
+        })
       }, 500)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to create account right now. Please try again.'
@@ -239,7 +259,7 @@ const Register = () => {
     } else {
       spinner.value = 0
     }
-  }, [isPending, isOAuthPending])
+  }, [isOAuthPending, isPending, spinner])
 
   useEffect(() => {
     if (signUpError) {
@@ -280,6 +300,20 @@ const Register = () => {
                   ? 'Build a trusted record. Deter theft. Verify before trading.'
                   : 'Help us secure your account with additional details.'}
               </Text>
+
+              {pendingReferralCode ? (
+                <View className="mt-4 rounded-2xl border border-primary/20 bg-primary/10 px-4 py-3">
+                  <View className="flex-row items-center justify-center">
+                    <Ionicons name="gift-outline" size={16} color={colors.primary} />
+                    <Text className="ml-2 text-sm font-semibold text-primary">
+                      Referral applied: {pendingReferralCode}
+                    </Text>
+                  </View>
+                  <Text className="mt-1 text-center text-xs text-muted-foreground">
+                    Complete your first paid or credit-backed registration to qualify this referral.
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Step Indicator */}
               <View className="flex-row items-center mt-4 gap-2">

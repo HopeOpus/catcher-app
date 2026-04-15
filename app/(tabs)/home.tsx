@@ -7,15 +7,13 @@ import {
   ScrollView,
   Image,
   RefreshControl,
-  Dimensions,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import { useSession } from '@/contexts/session-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useGetItemsAnalytics } from '@/services/api-hooks';
+import { useGetItemsAnalytics, useGetNotifications } from '@/services/api-hooks';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import Animated, {
@@ -33,9 +31,7 @@ import Animated, {
   SlideInRight,
 } from 'react-native-reanimated';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 // ============================================================================
 // ANIMATED GREETING ICON
@@ -65,7 +61,7 @@ const AnimatedGreetingIcon: React.FC<{ colors: any }> = ({ colors }) => {
       -1,
       false
     );
-  }, []);
+  }, [scale, waveRotation]);
 
   const iconStyle = useAnimatedStyle(() => ({
     transform: [
@@ -95,7 +91,7 @@ const AnimatedStatNumber: React.FC<{ value: number; delay?: number }> = ({ value
       });
     }, delay);
     return () => clearTimeout(timeout);
-  }, [value, delay]);
+  }, [animatedValue, value, delay]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: interpolate(animatedValue.value, [0, value * 0.1, value], [0.3, 0.7, 1]),
@@ -202,7 +198,7 @@ const StatusDistributionChart: React.FC<{
       stolenWidth.value = withTiming(stolenPct, { duration: 800, easing: Easing.out(Easing.cubic) });
       unknownWidth.value = withTiming(unknownPct, { duration: 800, easing: Easing.out(Easing.cubic) });
     }
-  }, [safePct, stolenPct, unknownPct, isLoading]);
+  }, [isLoading, safePct, safeWidth, stolenPct, stolenWidth, unknownPct, unknownWidth]);
 
   const safeBarStyle = useAnimatedStyle(() => ({
     width: `${safeWidth.value}%`,
@@ -393,7 +389,7 @@ const CategoryInsightsCard: React.FC<{
 // RECENT ITEMS SECTION
 // ============================================================================
 const RecentItemsSection: React.FC<{
-  items: Array<{
+  items: {
     id: string;
     name: string;
     status: 'safe' | 'stolen' | 'unknown';
@@ -401,7 +397,7 @@ const RecentItemsSection: React.FC<{
     created_at: string;
     image_url: string | null;
     serial_number: string;
-  }>;
+  }[];
   isLoading: boolean;
   theme: string;
   colors: any;
@@ -656,7 +652,9 @@ const HomeScreen = () => {
   const { theme, colors } = useThemedColors();
   const { user } = useSession();
   const { data, isLoading, isError, refetch, isRefetching } = useGetItemsAnalytics();
+  const notificationsQuery = useGetNotifications({ limit: 1, status: 'all' });
   const analytics = data?.data;
+  const unreadNotificationCount = notificationsQuery.data?.unreadCount ?? 0;
 
   const total = analytics?.totals.total ?? 0;
   const safe = analytics?.totals.safe ?? 0;
@@ -702,6 +700,15 @@ const HomeScreen = () => {
               className="w-10 h-10 rounded-xl bg-muted/40 items-center justify-center"
             >
               <Ionicons name="search" size={18} color={colors.foreground} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.push('/notifications' as any)}
+              className="w-10 h-10 rounded-xl bg-muted/40 items-center justify-center"
+            >
+              <Ionicons name="notifications-outline" size={18} color={colors.foreground} />
+              {unreadNotificationCount > 0 ? (
+                <View className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-rose-500" />
+              ) : null}
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => router.push('/settings')}

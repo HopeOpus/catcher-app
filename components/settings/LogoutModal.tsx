@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, Modal, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemedColors } from '@/hooks/useThemedColors';
-import { supabase } from '@/lib/supabase';
 import { router } from 'expo-router';
+import { useClerk } from '@clerk/expo';
 
 interface LogoutModalProps {
   visible: boolean;
@@ -11,13 +11,14 @@ interface LogoutModalProps {
 }
 
 const LogoutModal: React.FC<LogoutModalProps> = ({ visible, onClose }) => {
-  const { colors, theme } = useThemedColors();
+  const { theme } = useThemedColors();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const clerk = useClerk();
 
   const handleLogout = async () => {
     try {
       setIsLoggingOut(true);
-      await supabase.auth.signOut();
+      await clerk.signOut();
       onClose();
       // Navigation will be handled by the session context
       router.replace('/auth/login');
@@ -51,7 +52,7 @@ const LogoutModal: React.FC<LogoutModalProps> = ({ visible, onClose }) => {
 
           {/* Message */}
           <Text className="text-sm text-muted-foreground text-center mb-6 leading-5">
-            Are you sure you want to log out? You'll need to sign in again to access your items and registry.
+            {"Are you sure you want to log out? You'll need to sign in again to access your items and registry."}
           </Text>
 
           {/* Actions */}

@@ -1,56 +1,76 @@
-import { supabase } from '@/lib/supabase';
 import axios from 'axios';
+import { getClerkToken, refreshClerkToken } from '@/lib/auth-bridge';
 
-const API_URL = 'https://catcher-api.vercel.app/api/v1';
-// const API_URL = 'https://c97f098d081b.ngrok-free.app/api/v1';
+const DEFAULT_SHARED_BACKEND_URL = 'https://www.catchersecurities.com';
 
-const client = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+function normalizeBaseUrl(value: string) {
+  const trimmed = value.replace(/\/+$/, '');
 
-client.interceptors.request.use(
-  async (config) => {
-
-    const token = (await supabase.auth.getSession()).data?.session?.access_token || null;
-
-    if (token) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+  if (/^https:\/\/catchersecurities\.com$/i.test(trimmed)) {
+    return 'https://www.catchersecurities.com';
   }
-);
 
-client.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-  async (error) => {
-    const originalRequest = error.config;
+  return trimmed;
+}
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
+function createAuthedClient(baseURL: string) {
+  const client = axios.create({
+    baseURL,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
 
-      try {
+  client.interceptors.request.use(
+    async (config) => {
+      const token = await getClerkToken();
 
-        return client(originalRequest);
-      } catch (err) {
-        return Promise.reject(err);
+      if (token) {
+        config.headers['Authorization'] = `Bearer ${token}`;
       }
-    }
 
-    return Promise.reject(error);
-  }
+      return config;
+    },
+    (error) => Promise.reject(error)
+  );
+
+  client.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      const originalRequest = error.config;
+
+      if (error.response?.status === 401 && !originalRequest?._retry) {
+        originalRequest._retry = true;
+
+        try {
+          const freshToken = await refreshClerkToken();
+
+          if (freshToken) {
+            originalRequest.headers = originalRequest.headers ?? {};
+            originalRequest.headers.Authorization = `Bearer ${freshToken}`;
+          }
+
+          return client(originalRequest);
+        } catch (err) {
+          return Promise.reject(err);
+        }
+      }
+
+      return Promise.reject(error);
+    }
+  );
+
+  client.defaults.xsrfHeaderName = 'x-csrftoken';
+  client.defaults.xsrfCookieName = 'csrftoken';
+  client.defaults.withCredentials = true;
+
+  return client;
+}
+
+const SHARED_BACKEND_BASE_URL = normalizeBaseUrl(
+  process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    process.env.EXPO_PUBLIC_UPLOAD_BASE_URL?.trim() ||
+    DEFAULT_SHARED_BACKEND_URL
 );
 
-client.defaults.xsrfHeaderName = 'x-csrftoken';
-client.defaults.xsrfCookieName = 'csrftoken';
-client.defaults.withCredentials = true;
-
-export { client as microservice };
+export const sharedBackend = createAuthedClient(`${SHARED_BACKEND_BASE_URL}/api`);
