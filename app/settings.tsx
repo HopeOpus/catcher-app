@@ -96,6 +96,16 @@ const SettingsScreen = () => {
           />
         </View>
 
+        <SectionHeader title="Wallet & Credits" />
+        <View className="rounded-2xl overflow-hidden mx-4 my-3 border border-border/50">
+          <MenuItem
+            icon="wallet-outline"
+            label="Catcher Wallet"
+            description="View your credits, referrals, transfers, and badge progress"
+            onPress={() => router.push('/wallet' as any)}
+          />
+        </View>
+
         {/* App Information */}
         <SectionHeader title="Information" />
         <View className="rounded-2xl overflow-hidden mx-4 my-3 border border-border/50">

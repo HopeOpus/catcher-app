@@ -33,7 +33,7 @@ const HelpSupportScreen = () => {
           `Please email us at ${SUPPORT_EMAIL}`,
         );
       }
-    } catch (e) {
+    } catch {
       Alert.alert("Error", "Unable to open email client");
     }
   };
@@ -51,7 +51,7 @@ const HelpSupportScreen = () => {
         const webUrl = `https://wa.me/${formattedNumber}?text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
         await Linking.openURL(webUrl);
       }
-    } catch (e) {
+    } catch {
       Alert.alert(
         "WhatsApp Not Available",
         `Please message us on WhatsApp: ${WHATSAPP_NUMBER}`,
@@ -62,7 +62,7 @@ const HelpSupportScreen = () => {
   const openWebsite = async () => {
     try {
       await Linking.openURL(WEBSITE_URL);
-    } catch (e) {
+    } catch {
       Alert.alert("Error", "Unable to open website");
     }
   };

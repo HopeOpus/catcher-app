@@ -1,39 +1,72 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useGetUserProfile, useUpdateProfile } from '@/services/api-hooks';
+import { useGetSharedProfile, useUpdateSharedProfile } from '@/services/api-hooks';
 import { useSession } from '@/contexts/session-context';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { uploadLocalImage } from '@/components/item/register/storage';
 import type { Img } from '@/components/item/register/types';
-import { supabase } from '@/lib/supabase';
+import { useUser } from '@clerk/expo';
+
+const PHONE_PATTERN = /^[0-9+()\-\s]{7,20}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function splitDisplayName(displayName: string) {
+  const parts = displayName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (parts.length === 0) {
+    return { firstName: '', lastName: '' };
+  }
+
+  if (parts.length === 1) {
+    return { firstName: parts[0], lastName: '' };
+  }
+
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
+}
 
 const ProfileView = () => {
   const { colors } = useThemedColors();
   const { user } = useSession();
-  const { data: profileData, isLoading } = useGetUserProfile();
-  const { mutateAsync: updateProfile, isPending: isSaving } = useUpdateProfile();
+  const { user: clerkUser } = useUser();
+  const { data: sharedProfileResponse, isLoading } = useGetSharedProfile();
+  const { mutateAsync: updateSharedProfile, isPending: isSaving } = useUpdateSharedProfile();
 
   const [displayName, setDisplayName] = useState<string>('');
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [nin, setNin] = useState<string>('');
   const [nextOfKinName, setNextOfKinName] = useState<string>('');
+  const [nextOfKinEmail, setNextOfKinEmail] = useState<string>('');
   const [nextOfKinPhone, setNextOfKinPhone] = useState<string>('');
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
 
   useEffect(() => {
-    const p = profileData?.data;
+    const sharedProfile = sharedProfileResponse?.data?.profile;
     const metadata = user?.user_metadata as any;
-    setDisplayName(p?.display_name || '');
-    setAvatarUrl(p?.avatar_url || '');
-    setPhone(metadata?.phone || (user as any)?.phone || '');
-    setNin(p?.nin || metadata?.nin || '');
-    setNextOfKinName(p?.next_of_kin_name || metadata?.next_of_kin_name || '');
-    setNextOfKinPhone(p?.next_of_kin_phone || metadata?.next_of_kin_phone || '');
-  }, [profileData?.data, user?.user_metadata, user?.phone]);
+    const fullName =
+      metadata?.display_name ||
+      metadata?.full_name ||
+      clerkUser?.fullName ||
+      user?.email?.split('@')[0] ||
+      '';
+
+    setDisplayName(fullName);
+    setAvatarUrl(sharedProfile?.profileImageUrl || user?.image_url || '');
+    setPhone(sharedProfile?.phoneNumber || metadata?.phone || user?.phone || '');
+    setNin(metadata?.nin || '');
+    setNextOfKinName(metadata?.next_of_kin_name || '');
+    setNextOfKinEmail(sharedProfile?.nextOfKinEmail || metadata?.next_of_kin_email || '');
+    setNextOfKinPhone(sharedProfile?.nextOfKinPhone || metadata?.next_of_kin_phone || '');
+  }, [sharedProfileResponse?.data, user?.email, user?.image_url, user?.phone, user?.user_metadata, clerkUser?.fullName]);
 
   const pickAvatarFromGallery = async () => {
     try {
@@ -76,7 +109,8 @@ const ProfileView = () => {
     );
   }
 
-  const profile = profileData?.data;
+  const sharedProfile = sharedProfileResponse?.data?.profile;
+  const profileStatus = sharedProfileResponse?.data;
 
   const ProfileField = ({
     icon,
@@ -132,7 +166,7 @@ const ProfileView = () => {
             </View>
           </TouchableOpacity>
           <Text className="text-2xl font-semibold text-foreground mb-1">
-            {profile?.display_name || user?.email?.split('@')[0] || 'User'}
+            {displayName || user?.email?.split('@')[0] || 'User'}
           </Text>
           <Text className="text-sm text-muted-foreground">
             Member since {new Date(user?.created_at || Date.now()).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
@@ -150,6 +184,20 @@ const ProfileView = () => {
             label="Email Address"
             value={user?.email}
           />
+
+          {profileStatus && !profileStatus.profileComplete && (
+            <View className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+              <View className="flex-row items-start">
+                <Ionicons name="warning-outline" size={18} color="#d97706" />
+                <View className="ml-2 flex-1">
+                  <Text className="text-sm font-semibold text-amber-600">Complete your shared profile</Text>
+                  <Text className="mt-1 text-xs text-foreground/80">
+                    Missing: {profileStatus.missingFields.join(', ')}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
 
           {/* Editable Name */}
           <View className="mb-4">
@@ -194,46 +242,105 @@ const ProfileView = () => {
             onPress={async () => {
               try {
                 const metadata = user?.user_metadata as any;
-                const payload: any = {};
+                const normalizedDisplayName = displayName.trim();
+                const normalizedPhone = phone.trim();
+                const normalizedNin = nin.replace(/\D/g, '').slice(0, 11);
+                const normalizedNextOfKinName = nextOfKinName.trim();
+                const normalizedNextOfKinEmail = nextOfKinEmail.trim().toLowerCase();
+                const normalizedNextOfKinPhone = nextOfKinPhone.replace(/[^0-9+]/g, '');
+                const sharedPayload: Record<string, string | null> = {};
+                const metadataChanged =
+                  normalizedDisplayName !== (metadata?.display_name || metadata?.full_name || clerkUser?.fullName || '') ||
+                  normalizedPhone !== (metadata?.phone || user?.phone || '') ||
+                  normalizedNin !== (metadata?.nin || '') ||
+                  normalizedNextOfKinName !== (metadata?.next_of_kin_name || '') ||
+                  normalizedNextOfKinEmail !== (metadata?.next_of_kin_email || '') ||
+                  normalizedNextOfKinPhone !== (metadata?.next_of_kin_phone || '');
 
-                // Check profile table fields
-                if (displayName !== (profile?.display_name || '')) payload.display_name = displayName.trim();
-                if (avatarUrl !== (profile?.avatar_url || '')) payload.avatar_url = avatarUrl.trim();
-                if (nin !== (profile?.nin || '')) payload.nin = nin.trim();
-                if (nextOfKinName !== (profile?.next_of_kin_name || '')) payload.next_of_kin_name = nextOfKinName.trim();
-                if (nextOfKinPhone !== (profile?.next_of_kin_phone || '')) payload.next_of_kin_phone = nextOfKinPhone.replace(/[^0-9+]/g, '');
+                if (avatarUrl.trim() !== (sharedProfile?.profileImageUrl || '')) {
+                  sharedPayload.profileImageUrl = avatarUrl.trim() || null;
+                }
+                if (normalizedPhone !== (sharedProfile?.phoneNumber || '')) {
+                  sharedPayload.phoneNumber = normalizedPhone || null;
+                }
+                if (normalizedNextOfKinEmail !== (sharedProfile?.nextOfKinEmail || '')) {
+                  sharedPayload.nextOfKinEmail = normalizedNextOfKinEmail || null;
+                }
+                if (normalizedNextOfKinPhone !== (sharedProfile?.nextOfKinPhone || '')) {
+                  sharedPayload.nextOfKinPhone = normalizedNextOfKinPhone || null;
+                }
 
-                // Check auth metadata fields
-                const phoneChanged = phone !== (metadata?.phone || (user as any)?.phone || '');
-
-                if (Object.keys(payload).length === 0 && !phoneChanged) {
+                if (Object.keys(sharedPayload).length === 0 && !metadataChanged) {
                   Alert.alert('Nothing to update', 'Your profile is already up to date.');
                   return;
                 }
 
                 // NIN validation if provided
-                if (payload.nin && payload.nin.length !== 11 && payload.nin.length !== 0) {
+                if (normalizedNin.length > 0 && normalizedNin.length !== 11) {
                   Alert.alert('Invalid NIN', 'NIN must be exactly 11 digits');
                   return;
                 }
 
-                // Perform updates
-                // 1) Update profile table if needed
-                if (Object.keys(payload).length > 0) {
-                  const res = await updateProfile(payload);
+                if (!normalizedPhone) {
+                  Alert.alert('Phone required', 'Phone number is required for your shared account profile.');
+                  return;
+                }
+
+                if (!PHONE_PATTERN.test(normalizedPhone)) {
+                  Alert.alert('Invalid phone', 'Enter a valid phone number using 7 to 20 digits or symbols.');
+                  return;
+                }
+
+                if (!normalizedNextOfKinEmail) {
+                  Alert.alert('Next of kin email required', 'Add a next of kin email to match the shared web and mobile profile.');
+                  return;
+                }
+
+                if (!EMAIL_PATTERN.test(normalizedNextOfKinEmail)) {
+                  Alert.alert('Invalid next of kin email', 'Enter a valid next of kin email address.');
+                  return;
+                }
+
+                if (!normalizedNextOfKinPhone) {
+                  Alert.alert('Next of kin phone required', 'Add a next of kin phone number to complete your shared profile.');
+                  return;
+                }
+
+                if (!PHONE_PATTERN.test(normalizedNextOfKinPhone)) {
+                  Alert.alert('Invalid next of kin phone', 'Enter a valid phone number using 7 to 20 digits or symbols.');
+                  return;
+                }
+
+                // 1) Keep Clerk metadata in sync for mobile-only fields and display name.
+                if (metadataChanged && clerkUser) {
+                  const { firstName, lastName } = splitDisplayName(normalizedDisplayName);
+                  await clerkUser.update({
+                    firstName,
+                    lastName,
+                    unsafeMetadata: {
+                      ...(clerkUser.unsafeMetadata ?? {}),
+                      display_name: normalizedDisplayName || null,
+                      phone: normalizedPhone || null,
+                      nin: normalizedNin || null,
+                      next_of_kin_name: normalizedNextOfKinName || null,
+                      next_of_kin_email: normalizedNextOfKinEmail || null,
+                      next_of_kin_phone: normalizedNextOfKinPhone || null,
+                    },
+                  });
+                }
+
+                // 2) Update the shared web/mobile profile contract.
+                if (Object.keys(sharedPayload).length > 0) {
+                  const res = await updateSharedProfile(sharedPayload);
                   if (res?.error) {
                     const err = res.error as any;
                     const msg = typeof err === 'string' ? err : (Array.isArray(err) ? 'Please try again' : (err?.message || 'Please try again'));
-                    Alert.alert('Profile update failed', msg);
-                    return;
-                  }
-                }
-
-                // 2) Update phone in auth metadata if changed
-                if (phoneChanged) {
-                  const { error } = await supabase.auth.updateUser({ data: { phone: phone.trim() } });
-                  if (error) {
-                    Alert.alert('Phone update failed', error.message || 'Please try again');
+                    const fieldErrors = err?.details;
+                    const detailMessage =
+                      fieldErrors && typeof fieldErrors === 'object'
+                        ? Object.values(fieldErrors).filter(Boolean).join('\n')
+                        : '';
+                    Alert.alert('Profile update failed', detailMessage || msg);
                     return;
                   }
                 }
@@ -326,6 +433,9 @@ const ProfileView = () => {
               <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
                 Next of Kin Name
               </Text>
+              <View className="ml-2 px-2 py-0.5 rounded-full bg-muted/50">
+                <Text className="text-[9px] text-muted-foreground">Mobile only</Text>
+              </View>
             </View>
             <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10">
               <TextInput
@@ -339,6 +449,30 @@ const ProfileView = () => {
             </View>
           </View>
 
+          {/* Next of Kin Email */}
+          <View className="mb-4">
+            <View className="flex-row items-center mb-2">
+              <Ionicons name="mail-outline" size={16} color={colors.mutedForeground} />
+              <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
+                Next of Kin Email
+              </Text>
+              <View className="ml-2 px-2 py-0.5 rounded-full bg-primary/10">
+                <Text className="text-[9px] text-primary">Required</Text>
+              </View>
+            </View>
+            <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10">
+              <TextInput
+                className="text-[15px] text-foreground"
+                placeholder="nextofkin@example.com"
+                placeholderTextColor={colors.mutedForeground}
+                value={nextOfKinEmail}
+                onChangeText={setNextOfKinEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            </View>
+          </View>
+
           {/* Next of Kin Phone */}
           <View className="mb-4">
             <View className="flex-row items-center mb-2">
@@ -346,6 +480,9 @@ const ProfileView = () => {
               <Text className="text-xs uppercase tracking-[1px] text-muted-foreground ml-2">
                 Next of Kin Phone
               </Text>
+              <View className="ml-2 px-2 py-0.5 rounded-full bg-primary/10">
+                <Text className="text-[9px] text-primary">Required</Text>
+              </View>
             </View>
             <View className="rounded-xl border border-border/90 px-4 py-2 bg-muted/10">
               <TextInput
@@ -393,7 +530,7 @@ const ProfileView = () => {
         <View className="rounded-xl bg-blue-500/10 border border-blue-500/20 px-4 py-3 flex-row">
           <Ionicons name="information-circle-outline" size={20} color={colors.primary} />
           <Text className="text-xs text-foreground/80 ml-2 flex-1">
-            You can edit your display name, avatar, and phone here. Email updates are managed by your account provider.
+            Shared account fields now follow the same backend contract as the web app. NIN and next of kin name stay mobile-specific for now.
           </Text>
         </View>
       </View>

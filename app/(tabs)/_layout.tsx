@@ -71,7 +71,6 @@ const CustomTabBar = ({ state, descriptors, navigation }: any) => {
 };
 
 export default function TabsLayout() {
-	const { theme } = useThemedColors();
 	return (
 		<Tabs
 			screenOptions={{ headerShown: false }}

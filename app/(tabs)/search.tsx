@@ -38,23 +38,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { RegistrySearchPayload } from "@/services/api";
 import { useSearchRegistry } from "@/services/api-hooks";
-import { Enums, Tables } from "@/types/supabase";
+import { ItemStatus, RegistrySearchItem } from "@/types/mobile-api";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const MIN_QUERY_LENGTH = 3;
 const LIMIT = 20;
 
-type ItemRow = Tables<"items"> & {
-  owner_avatar_url?: string | null;
-  next_of_kin_name?: string | null;
-  next_of_kin_phone?: string | null;
-  registrar_name?: string | null;
-  registrar_nin?: string | null;
-  registrar_email?: string | null;
-  registrar_phone?: string | null;
-};
+type ItemRow = RegistrySearchItem;
 
-type FilterStatus = "all" | Enums<"item_status">;
+type FilterStatus = "all" | ItemStatus;
 
 const STATUS_FILTERS: {
   label: string;
@@ -114,7 +106,7 @@ const AnimatedSearchIcon = ({ isSearching }: { isSearching: boolean }) => {
     } else {
       rotation.value = withTiming(0, { duration: 300 });
     }
-  }, [isSearching]);
+  }, [isSearching, rotation]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
@@ -136,7 +128,7 @@ const StatusBadge = ({
   status,
   size = "normal",
 }: {
-  status: Enums<"item_status"> | null;
+  status: ItemStatus | null;
   size?: "small" | "normal";
 }) => {
   const config = {
@@ -193,7 +185,6 @@ const ImageGalleryModal = ({
   initialIndex?: number;
 }) => {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const { theme, colors } = useThemedColors();
 
   if (!visible || images.length === 0) return null;
 
@@ -569,7 +560,7 @@ const SearchScreen = () => {
           return acc;
         },
         { safe: 0, stolen: 0, unknown: 0 } as Record<
-          Enums<"item_status">,
+          ItemStatus,
           number
         >,
       ),
@@ -669,7 +660,7 @@ const SearchScreen = () => {
       };
 
       if (resolvedStatus && resolvedStatus !== "all") {
-        payload.status = resolvedStatus as Enums<"item_status">;
+        payload.status = resolvedStatus as ItemStatus;
       }
       if (resolvedCategory) {
         payload.category = resolvedCategory;

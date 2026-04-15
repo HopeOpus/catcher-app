@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, Pressable, TextInput, ScrollView, ActivityIndicator } from 'react-native';
+import { Alert, View, Text, Modal, Pressable, TextInput, ScrollView, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import { useDeleteAccount } from '@/services/api-hooks';
@@ -30,11 +30,18 @@ const AccountDeletionFlow: React.FC<AccountDeletionFlowProps> = ({ visible, onCl
     try {
       const result = await deleteAccountMutation.mutateAsync({ reason });
       if (result.data || result.status === 200) {
+        if (result.message && result.message !== 'Account deleted successfully.') {
+          Alert.alert('Account Deleted', result.message);
+        }
         handleClose();
         router.replace('/auth/login');
       }
     } catch (error) {
       console.error('Account deletion error:', error);
+      Alert.alert(
+        'Delete Failed',
+        error instanceof Error ? error.message : 'We could not delete your account right now.',
+      );
     }
   };
 
@@ -112,7 +119,7 @@ const AccountDeletionFlow: React.FC<AccountDeletionFlowProps> = ({ visible, onCl
 
         {/* Title */}
         <Text className="text-xl font-semibold text-foreground text-center mb-2">
-          Verify It's You
+          Verify It&apos;s You
         </Text>
 
         <Text className="text-sm text-muted-foreground text-center mb-6 leading-5">

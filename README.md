@@ -7,14 +7,28 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 1. Install dependencies
 
    ```bash
-   npm install
+   pnpm install
    ```
 
 2. Start the app
 
    ```bash
-   npx expo start
+   pnpm start
    ```
+
+3. Configure environment variables
+
+   Copy [`.env.example`](/c:/Users/ALISON/Documents/catcher-app/.env.example) to `.env` and set:
+
+   ```env
+   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+   EXPO_PUBLIC_API_BASE_URL=http://YOUR-COMPUTER-LAN-IP:3000
+   ```
+
+   Notes:
+   - Use your computer's LAN IP when testing on Expo Go from a real Android phone.
+   - Use your deployed backend URL if you want the app to talk to production.
+   - No Supabase variables are required in this mobile app anymore.
 
 In the output, you'll find options to open the app in a
 
@@ -30,7 +44,7 @@ You can start developing by editing the files inside the **app** directory. This
 When you're ready, run:
 
 ```bash
-npm run reset-project
+pnpm run reset-project
 ```
 
 This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.

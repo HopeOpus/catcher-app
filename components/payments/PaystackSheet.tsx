@@ -1,16 +1,19 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Modal, View, Text, TouchableOpacity, ActivityIndicator, Pressable } from 'react-native';
+import { Modal, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { WebView, WebViewNavigation } from 'react-native-webview';
 import { useThemedColors } from '@/hooks/useThemedColors';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeIn, FadeInDown, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 
 // Callback URL patterns to detect payment completion
 const CALLBACK_PATTERNS = [
   '/payments/callback',
+  '/payments/paystack/callback',
+  '/payments/paystack/cancel',
   '/api/v1/payments/callback',
+  'checkout=',
   'trxref=',
   'reference=',
   'paystack.co/close',
@@ -20,16 +23,21 @@ const CALLBACK_PATTERNS = [
 const SUCCESS_PATTERNS = [
   'success=true',
   'status=success',
+  'checkout=success',
   '/success',
 ];
 
 // Cancel/failure patterns
 const CANCEL_PATTERNS = [
+  'checkout=cancelled',
   'cancelled',
   'canceled',
+  '/cancel',
   'status=failed',
   'success=false',
 ];
+
+export type PaymentOutcome = 'completed' | 'pending' | 'review' | 'failed' | 'cancelled';
 
 export type PaystackSheetProps = {
   visible: boolean;
@@ -40,9 +48,20 @@ export type PaystackSheetProps = {
   onCancel?: () => void;
   meta?: { email?: string; amount?: number; phone?: string };
   success?: boolean;
+  outcome?: PaymentOutcome | null;
+  outcomeMessage?: string | null;
 };
 
-type PaymentState = 'loading' | 'ready' | 'processing' | 'success' | 'error' | 'cancelled';
+type PaymentState =
+  | 'loading'
+  | 'ready'
+  | 'processing'
+  | 'success'
+  | 'pending'
+  | 'review'
+  | 'failed'
+  | 'error'
+  | 'cancelled';
 
 export const PaystackSheet: React.FC<PaystackSheetProps> = ({
   visible,
@@ -53,6 +72,8 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
   onCancel,
   meta,
   success: externalSuccess,
+  outcome,
+  outcomeMessage,
 }) => {
   const { theme, colors } = useThemedColors();
   const [paymentState, setPaymentState] = useState<PaymentState>('loading');
@@ -74,7 +95,7 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
     } else {
       spinnerRotation.value = 0;
     }
-  }, [paymentState]);
+  }, [paymentState, spinnerRotation]);
 
   const spinnerStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${spinnerRotation.value}deg` }],
@@ -96,6 +117,20 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
     }
   }, [externalSuccess]);
 
+  useEffect(() => {
+    if (outcome === 'completed') {
+      setPaymentState('success');
+    } else if (outcome === 'pending') {
+      setPaymentState('pending');
+    } else if (outcome === 'review') {
+      setPaymentState('review');
+    } else if (outcome === 'failed') {
+      setPaymentState('failed');
+    } else if (outcome === 'cancelled') {
+      setPaymentState('cancelled');
+    }
+  }, [outcome]);
+
   // Check if URL matches any pattern
   const matchesPattern = (url: string, patterns: string[]): boolean => {
     const lowerUrl = url.toLowerCase();
@@ -111,15 +146,16 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
 
     // Check for callback URL
     if (matchesPattern(url, CALLBACK_PATTERNS)) {
-      // Check if success or cancel
-      if (matchesPattern(url, SUCCESS_PATTERNS)) {
-        hasCompletedRef.current = true;
-        setPaymentState('success');
-        onSuccess?.();
-      } else if (matchesPattern(url, CANCEL_PATTERNS)) {
+      if (matchesPattern(url, CANCEL_PATTERNS)) {
         hasCompletedRef.current = true;
         setPaymentState('cancelled');
         onCancel?.();
+      } else {
+        hasCompletedRef.current = true;
+        setPaymentState('processing');
+        if (matchesPattern(url, SUCCESS_PATTERNS)) {
+          onSuccess?.();
+        }
       }
 
       // Always notify parent of URL change
@@ -310,6 +346,63 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
     </Animated.View>
   );
 
+  const renderPending = () => (
+    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
+      <View className="items-center">
+        <Animated.View style={spinnerStyle}>
+          <Ionicons name="time-outline" size={40} color={colors.primary} />
+        </Animated.View>
+        <Text className="mt-6 text-2xl font-bold text-foreground text-center">
+          Payment Pending
+        </Text>
+        <Text className="mt-2 text-sm text-muted-foreground text-center">
+          {outcomeMessage || 'Your payment is still being confirmed. The backend webhook will keep finalizing it in the background.'}
+        </Text>
+        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
+          <Text className="text-primary-foreground font-semibold">Close</Text>
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  );
+
+  const renderReview = () => (
+    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
+      <View className="items-center">
+        <View className="w-20 h-20 rounded-full bg-amber-500/10 items-center justify-center mb-6">
+          <Ionicons name="search" size={36} color="#f59e0b" />
+        </View>
+        <Text className="text-2xl font-bold text-foreground text-center">
+          Payment Under Review
+        </Text>
+        <Text className="mt-2 text-sm text-muted-foreground text-center">
+          {outcomeMessage || 'Your payment needs a little more review. We will keep checking in the background.'}
+        </Text>
+        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
+          <Text className="text-primary-foreground font-semibold">Close</Text>
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  );
+
+  const renderFailed = () => (
+    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
+      <View className="items-center">
+        <View className="w-20 h-20 rounded-full bg-destructive/10 items-center justify-center mb-6">
+          <Ionicons name="close-circle" size={40} color={colors.destructive} />
+        </View>
+        <Text className="text-2xl font-bold text-foreground text-center">
+          Payment Failed
+        </Text>
+        <Text className="mt-2 text-sm text-muted-foreground text-center">
+          {outcomeMessage || 'We could not confirm this payment. You can close this screen and try again.'}
+        </Text>
+        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
+          <Text className="text-primary-foreground font-semibold">Close</Text>
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  );
+
   // Render loading state
   const renderLoading = () => (
     <View className="flex-1 items-center justify-center">
@@ -388,6 +481,12 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
         {/* Content based on state */}
         {paymentState === 'success' || externalSuccess ? (
           renderSuccess()
+        ) : paymentState === 'pending' ? (
+          renderPending()
+        ) : paymentState === 'review' ? (
+          renderReview()
+        ) : paymentState === 'failed' ? (
+          renderFailed()
         ) : paymentState === 'error' ? (
           renderError()
         ) : paymentState === 'cancelled' ? (
@@ -397,7 +496,7 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
         )}
 
         {/* Only show footer when WebView is active */}
-        {!['success', 'error', 'cancelled'].includes(paymentState) && !externalSuccess && renderFooter()}
+        {!['success', 'pending', 'review', 'failed', 'error', 'cancelled'].includes(paymentState) && !externalSuccess && renderFooter()}
       </SafeAreaView>
     </Modal>
   );

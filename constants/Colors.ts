@@ -1,4 +1,4 @@
-export const COLORS = {
+export const Colors = {
     light: {
         background: 'hsl(0 0% 100%)',
         foreground: 'hsl(0 0% 10%)',
@@ -62,3 +62,5 @@ export const COLORS = {
         radius: '0.5rem',
     },
 };
+
+export const COLORS = Colors;
