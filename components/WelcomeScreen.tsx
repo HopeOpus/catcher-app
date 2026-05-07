@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, Pressable, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions, Image } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { 
   useSharedValue, 
@@ -172,7 +172,13 @@ const WelcomeScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      <View className="pt-6 pb-4 px-6">
+      <View className="pt-6 pb-4 px-6 items-center">
+        <View className="mb-4 h-24 w-24 items-center justify-center rounded-[28px] border border-border/50 bg-card/70 p-3 shadow-sm">
+          <Image
+            source={require('../assets/images/catcher_app_icon.png')}
+            style={{ width: '100%', height: '100%', resizeMode: 'contain' }}
+          />
+        </View>
         <Text className="text-2xl font-bold text-primary text-center">Catcher</Text>
         <Text className="text-sm text-muted-foreground text-center mt-1">Protects What Matters Most</Text>
         <Text className="text-xs text-muted-foreground text-center mt-0.5">Choose To Be Safe</Text>
@@ -239,3 +245,6 @@ const WelcomeScreen: React.FC = () => {
 };
 
 export default WelcomeScreen;
+
+
+

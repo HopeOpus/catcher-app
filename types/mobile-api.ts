@@ -15,7 +15,7 @@ export type PropertyPlanCode = "free" | "monthly" | "yearly";
 
 export type PropertyCheckoutPaymentMethod = "cash" | "wallet";
 
-export type PaymentCurrency = "NGN";
+export type PaymentCurrency = "USD" | "NGN";
 
 export type PropertyCoverageStatus =
   | "scheduled"

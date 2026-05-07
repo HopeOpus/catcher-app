@@ -162,8 +162,8 @@ const PrivacyPolicyScreen = () => {
               If you have questions about this Privacy Policy, please contact us:
             </Text>
             <View className="rounded-xl border border-border/90 px-4 py-3 bg-muted/20">
-              <Text className="text-sm text-foreground mb-1">Email: support@catcher.com.ng</Text>
-              <Text className="text-sm text-foreground">Website: www.catcher.com.ng</Text>
+              <Text className="text-sm text-foreground mb-1">Email: contact@catchersecurities.com</Text>
+              <Text className="text-sm text-foreground">Website: www.catchersecurities.com</Text>
             </View>
           </View>
 
@@ -180,3 +180,5 @@ const PrivacyPolicyScreen = () => {
 };
 
 export default PrivacyPolicyScreen;
+
+

@@ -7,6 +7,7 @@ import type {
   PropertySummaryRecord,
   PropertyType,
 } from "@/types/mobile-api";
+import { type CurrencyRateSnapshot } from "@/lib/mobile-currency-display";
 
 export const MONTHLY_PROPERTY_PLAN_PRICE_NGN_KOBO = 80_000;
 export const YEARLY_PROPERTY_PLAN_PRICE_NGN_KOBO = 500_000;
@@ -62,6 +63,25 @@ export function formatNgnFromKobo(amountKobo: number): string {
   }).format(amountKobo / 100);
 }
 
+export function formatApproxPlanPriceFromNgnKobo(
+  amountKobo: number,
+  _snapshot?: CurrencyRateSnapshot | null,
+): string {
+  if (amountKobo === 0) {
+    return "Free";
+  }
+
+  return formatNgnFromKobo(amountKobo);
+}
+
+export function formatPlanCheckoutNote(amountKobo: number): string {
+  if (amountKobo === 0) {
+    return "No payment required";
+  }
+
+  return `Billed in ${formatNgnFromKobo(amountKobo)} at checkout`;
+}
+
 export function convertNgnKoboToWalletCredits(amountKobo: number): number {
   if (!Number.isFinite(amountKobo) || amountKobo <= 0) return 0;
   return Math.ceil(amountKobo / NGN_KOBO_PER_WALLET_CREDIT);
@@ -76,12 +96,13 @@ export function formatWalletCredits(amountCredits: number): string {
 export function getCheckoutPaymentLabel(
   paymentMethod: PropertyCheckoutPaymentMethod,
   amountKobo: number,
+  snapshot?: CurrencyRateSnapshot | null,
 ): string {
   if (paymentMethod === "wallet") {
     return formatWalletCredits(convertNgnKoboToWalletCredits(amountKobo));
   }
 
-  return formatNgnFromKobo(amountKobo);
+  return formatApproxPlanPriceFromNgnKobo(amountKobo, snapshot);
 }
 
 export function formatCoverageDate(value: string | null | undefined) {
@@ -208,3 +229,6 @@ export function buildArtifactsSnapshot(input: {
     settledAt: input.settledAt ?? new Date().toISOString(),
   };
 }
+
+
+

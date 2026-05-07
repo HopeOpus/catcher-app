@@ -1,4 +1,9 @@
 import { useThemedColors } from "@/hooks/useThemedColors";
+import {
+  formatApproxPlanPriceFromNgnKobo,
+  MONTHLY_PROPERTY_PLAN_PRICE_NGN_KOBO,
+  YEARLY_PROPERTY_PLAN_PRICE_NGN_KOBO,
+} from "@/lib/checkout-artifacts";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -14,12 +19,19 @@ import {
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const SUPPORT_EMAIL = "support@catcher.com.ng";
+const SUPPORT_EMAIL = "contact@catchersecurities.com";
 const WHATSAPP_NUMBER = "09135819955";
-const WEBSITE_URL = "https://www.catcher.com.ng";
+const WEBSITE_URL = "https://www.catchersecurities.com";
+const WEBSITE_LABEL = "www.catchersecurities.com";
 
 const HelpSupportScreen = () => {
   const { theme, colors } = useThemedColors();
+  const monthlyDisplay = formatApproxPlanPriceFromNgnKobo(
+    MONTHLY_PROPERTY_PLAN_PRICE_NGN_KOBO,
+  );
+  const yearlyDisplay = formatApproxPlanPriceFromNgnKobo(
+    YEARLY_PROPERTY_PLAN_PRICE_NGN_KOBO,
+  );
 
   const openEmail = async () => {
     try {
@@ -40,14 +52,12 @@ const HelpSupportScreen = () => {
 
   const openWhatsApp = async () => {
     try {
-      // Format number for WhatsApp (remove leading 0, add country code)
       const formattedNumber = "234" + WHATSAPP_NUMBER.slice(1);
       const url = `whatsapp://send?phone=${formattedNumber}&text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
       const canOpen = await Linking.canOpenURL(url);
       if (canOpen) {
         await Linking.openURL(url);
       } else {
-        // Try web WhatsApp
         const webUrl = `https://wa.me/${formattedNumber}?text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
         await Linking.openURL(webUrl);
       }
@@ -120,7 +130,6 @@ const HelpSupportScreen = () => {
 
   return (
     <SafeAreaView className={`flex-1 ${theme} bg-background`}>
-      {/* Header */}
       <Animated.View
         entering={FadeIn.delay(100)}
         className="flex-row items-center px-6 py-4 border-b border-border/30"
@@ -138,7 +147,6 @@ const HelpSupportScreen = () => {
 
       <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
         <View className="px-6 py-6">
-          {/* Hero Section */}
           <Animated.View
             entering={FadeInDown.delay(200).springify()}
             className="mb-8 overflow-hidden rounded-3xl"
@@ -173,7 +181,6 @@ const HelpSupportScreen = () => {
             </LinearGradient>
           </Animated.View>
 
-          {/* Contact Options */}
           <Animated.View entering={FadeIn.delay(300)}>
             <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
               Contact Us
@@ -205,12 +212,11 @@ const HelpSupportScreen = () => {
             iconColor="#3b82f6"
             title="Website"
             subtitle="Visit our website"
-            value="www.catcher.com.ng"
+            value={WEBSITE_LABEL}
             onPress={openWebsite}
             delay={450}
           />
 
-          {/* FAQ Section */}
           <Animated.View entering={FadeIn.delay(500)} className="mt-6">
             <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
               Quick Help
@@ -232,17 +238,16 @@ const HelpSupportScreen = () => {
             />
             <View className="h-px bg-border/30" />
             <FAQItem
-              question="What is the registration fee?"
-              answer="The registration fee is ₦5,000 per item. This helps maintain the secure registry and supports our operations."
+              question="What are the current registration plans?"
+              answer={`You get one free item upload. After that, plans are charged per item: ${monthlyDisplay} monthly or ${yearlyDisplay} yearly. Checkout is settled in naira at the point of payment.`}
             />
             <View className="h-px bg-border/30" />
             <FAQItem
               question="Can I transfer ownership?"
-              answer="Yes! Contact our support team with proof of sale/transfer, and we'll help update the ownership records."
+              answer="Yes! Contact our support team with proof of sale or transfer, and we`ll help update the ownership records."
             />
           </Animated.View>
 
-          {/* Response Time Note */}
           <Animated.View
             entering={FadeInDown.delay(600).springify()}
             className="mt-6 rounded-xl bg-muted/20 border border-border/30 p-4 flex-row"
@@ -263,7 +268,6 @@ const HelpSupportScreen = () => {
             </View>
           </Animated.View>
 
-          {/* App Version */}
           <Animated.View
             entering={FadeIn.delay(700)}
             className="mt-8 items-center"

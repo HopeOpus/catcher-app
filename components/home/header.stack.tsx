@@ -39,7 +39,7 @@ const StackHeader = ({
                             {/* <View className="flex-row items-center justify-between">
                                 <View className="flex-row items-center gap-x-2">
                                     <Image
-                                        source={require('@/assets/logo/logo.png')}
+                                        source={require('@/assets/images/catcher_app_icon.png')}
                                         style={{ width: 32, height: 32, resizeMode: 'cover', borderRadius: 8 }}
                                     />
                                     <Text className="text-primary font-bold text-2xl">Catcher</Text>
@@ -108,3 +108,4 @@ const StackHeader = ({
 }
 
 export default StackHeader
+

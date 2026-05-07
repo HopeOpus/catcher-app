@@ -1,4 +1,4 @@
-import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator } from 'react-native'
+import { View, Text, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, TouchableWithoutFeedback, Keyboard, ActivityIndicator, Image } from 'react-native'
 import React, { useState, useEffect } from 'react'
 import Animated, {
   useSharedValue,
@@ -223,8 +223,11 @@ const Login = () => {
             >
             {/* Logo Section */}
             <Animated.View style={[logoStyle]} className="items-center mb-12">
-              <View className="w-20 h-20 rounded-full justify-center items-center mb-6 shadow-xl border border-border/90">
-                <Ionicons name="person-outline" color={colors.mutedForeground} size={40} />
+              <View className="w-24 h-24 rounded-[28px] justify-center items-center mb-6 shadow-xl border border-border/90 bg-card/80 p-3 overflow-hidden">
+                <Image
+                  source={require('../../assets/images/catcher_app_icon.png')}
+                  style={{ width: '100%', height: '100%', resizeMode: 'contain' }}
+                />
               </View>
               <Text className="text-4xl font-bold text-foreground mb-2 tracking-tight">
                 {hasLoggedInBefore ? 'Welcome Back' : 'Welcome'}
@@ -409,3 +412,6 @@ const Login = () => {
 }
 
 export default Login
+
+
+

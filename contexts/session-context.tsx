@@ -13,7 +13,7 @@ import {
   setPendingReferralCode as persistPendingReferralCode,
 } from '@/lib/referrals'
 
-const logo =  require('@/assets/logo/logo.png')
+const logo = require('@/assets/images/catcher_app_icon.png')
 
 interface SessionContextType {
   session: { id: string } | null
@@ -424,3 +424,5 @@ const styles = StyleSheet.create({
     borderRadius: 90,
   },
 })
+
+

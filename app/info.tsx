@@ -174,11 +174,14 @@ const InfoScreen: React.FC = () => {
               Perfect for personal use and small collections
             </Text>
             <Text className="text-2xl font-bold text-foreground mb-1">
-              ₦5,000
+              ₦800
               <Text className="text-xs font-medium text-muted-foreground">
                 {" "}
-                per item
+                monthly
               </Text>
+            </Text>
+            <Text className="text-xs text-muted-foreground">
+              Or choose ₦5,000 yearly for longer protection per item.
             </Text>
             <View className="mt-3 mb-4">
               <Bullet>Secure item registration</Bullet>

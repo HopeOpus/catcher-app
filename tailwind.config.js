@@ -43,7 +43,7 @@ module.exports = {
         DEFAULT: "var(--radius)",
       },
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
+        sans: ["Archivo_400Regular", "sans-serif"],
       },
       boxShadow: {
         DEFAULT: "0 0 0 1px hsl(var(--border))",

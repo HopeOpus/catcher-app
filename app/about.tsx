@@ -94,14 +94,14 @@ const AboutScreen = () => {
               <ContactItem
                 icon="mail-outline"
                 label="Email Support"
-                value="support@catcher.com.ng"
-                onPress={() => Linking.openURL('mailto:support@catcher.com.ng')}
+                value="contact@catchersecurities.com"
+                onPress={() => Linking.openURL('mailto:contact@catchersecurities.com')}
               />
               <ContactItem
                 icon="globe-outline"
                 label="Website"
-                value="www.catcher.com.ng"
-                onPress={() => Linking.openURL('https://www.catcher.com.ng')}
+                value="www.catchersecurities.com"
+                onPress={() => Linking.openURL('https://www.catchersecurities.com')}
               />
               <ContactItem
                 icon="logo-instagram"
@@ -138,3 +138,4 @@ const AboutScreen = () => {
 };
 
 export default AboutScreen;
+

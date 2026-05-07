@@ -57,11 +57,14 @@ import {
   decorateBillingReceiptSnapshot,
   decorateCoverageSnapshot,
   encodeSnapshotParam,
+  formatApproxPlanPriceFromNgnKobo,
   formatNgnFromKobo,
+  formatPlanCheckoutNote,
   formatWalletCredits,
   getCheckoutPaymentLabel,
   PROPERTY_PLAN_DETAILS,
 } from '@/lib/checkout-artifacts';
+import { type CurrencyRateSnapshot, useNgnUsdRate } from '@/lib/mobile-currency-display';
 import {
   CheckoutArtifactsSnapshot,
   PropertyCheckoutPaymentMethod,
@@ -80,7 +83,8 @@ type PendingPaymentSnapshot = {
   property: ReturnType<typeof createPropertySummary>;
 };
 
-const formatPlanPrice = (priceKobo: number) => (priceKobo === 0 ? 'Free' : formatNgnFromKobo(priceKobo));
+const formatPlanPrice = (priceKobo: number, snapshot?: CurrencyRateSnapshot | null) =>
+  priceKobo === 0 ? 'Free' : formatApproxPlanPriceFromNgnKobo(priceKobo, snapshot);
 
 const mapLegacyStatusToPropertyStatus = (value: FormValues['status']) => {
   if (value === 'stolen') return 'Stolen' as const;
@@ -591,7 +595,8 @@ const PlanOptionCard: React.FC<{
   code: PropertyPlanCode;
   selected: boolean;
   onPress: () => void;
-}> = ({ code, selected, onPress }) => {
+  usdRateSnapshot?: CurrencyRateSnapshot | null;
+}> = ({ code, selected, onPress, usdRateSnapshot }) => {
   const plan = PROPERTY_PLAN_DETAILS[code];
 
   return (
@@ -602,12 +607,12 @@ const PlanOptionCard: React.FC<{
           selected ? 'border-primary bg-primary/5' : 'border-border/30 bg-muted/10'
         }`}
       >
-        <View className="flex-row items-start justify-between">
-          <View className="flex-1 pr-3">
-            <View className="flex-row items-center">
+        <View className="flex-row flex-wrap items-start justify-between gap-3">
+          <View className="min-w-0 flex-1 pr-3">
+            <View className="flex-row flex-wrap items-center gap-2">
               <Text className="text-base font-semibold text-foreground">{plan.name}</Text>
               {plan.badge ? (
-                <View className="ml-2 rounded-full bg-amber-500/15 px-2 py-1">
+                <View className="rounded-full bg-amber-500/15 px-2 py-1">
                   <Text className="text-[10px] font-semibold uppercase tracking-wide text-amber-600">
                     {plan.badge}
                   </Text>
@@ -616,8 +621,11 @@ const PlanOptionCard: React.FC<{
             </View>
             <Text className="mt-1 text-xs text-muted-foreground">{plan.description}</Text>
           </View>
-          <View className="items-end">
-            <Text className="text-lg font-bold text-foreground">{formatPlanPrice(plan.priceKobo)}</Text>
+          <View className="min-w-[112px] items-end self-start">
+            <Text className="text-lg font-bold text-foreground">{formatPlanPrice(plan.priceKobo, usdRateSnapshot)}</Text>
+            <Text className="mt-1 text-right text-[11px] text-muted-foreground">
+              {formatPlanCheckoutNote(plan.priceKobo)}
+            </Text>
             <View
               className={`mt-2 h-6 w-6 rounded-full border items-center justify-center ${
                 selected ? 'border-primary bg-primary' : 'border-border/60'
@@ -645,6 +653,7 @@ const PaymentCard: React.FC<{
   isWalletLoading: boolean;
   theme: string;
   colors: any;
+  usdRateSnapshot?: CurrencyRateSnapshot | null;
 }> = ({
   selectedPlan,
   selectedPaymentMethod,
@@ -655,6 +664,7 @@ const PaymentCard: React.FC<{
   isWalletLoading,
   theme,
   colors,
+  usdRateSnapshot,
 }) => {
   const plan = PROPERTY_PLAN_DETAILS[selectedPlan];
   const isFree = plan.priceKobo === 0;
@@ -679,8 +689,8 @@ const PaymentCard: React.FC<{
         borderColor: isFree ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.2)',
       }}
     >
-      <View className="flex-row items-center justify-between mb-3">
-        <View className="flex-row items-center">
+      <View className="flex-row flex-wrap items-start justify-between gap-3 mb-3">
+        <View className="min-w-0 flex-1 flex-row items-center">
           <View
             className={`w-10 h-10 rounded-xl items-center justify-center ${
               isFree ? 'bg-emerald-500/20' : 'bg-primary/20'
@@ -703,15 +713,20 @@ const PaymentCard: React.FC<{
             </Text>
           </View>
         </View>
-        <View className="items-end">
+        <View className="max-w-[148px] items-end self-start">
           {isFree ? (
-            <View className="px-3 py-1 rounded-full bg-emerald-500/20">
+            <View className="self-start rounded-full bg-emerald-500/20 px-3 py-1">
               <Text className="text-xs font-bold text-emerald-600">FREE</Text>
             </View>
           ) : (
-            <Text className="text-2xl font-bold text-foreground">
-              {formatPlanPrice(plan.priceKobo)}
-            </Text>
+            <>
+              <Text className="text-right text-2xl font-bold text-foreground">
+                {formatPlanPrice(plan.priceKobo, usdRateSnapshot)}
+              </Text>
+              <Text className="mt-1 text-right text-[11px] text-muted-foreground">
+                {formatPlanCheckoutNote(plan.priceKobo)}
+              </Text>
+            </>
           )}
         </View>
       </View>
@@ -738,7 +753,7 @@ const PaymentCard: React.FC<{
                     <Text className="ml-2 text-sm font-semibold text-foreground">Cash / Paystack</Text>
                   </View>
                   <Text className="mt-1 text-xs text-muted-foreground">
-                    Pay {formatNgnFromKobo(plan.priceKobo)} securely with Paystack and card/bank channels.
+                    We display {formatPlanPrice(plan.priceKobo, usdRateSnapshot)} for clarity, then settle {formatNgnFromKobo(plan.priceKobo)} securely with Paystack card and bank channels.
                   </Text>
                 </View>
                 <View
@@ -979,6 +994,7 @@ const RegisterItemWizard: React.FC = () => {
   const { data: profileData } = useGetSharedProfile();
   const { data: currentUserData } = useGetCurrentUser();
   const { data: walletSummaryData, isLoading: isWalletSummaryLoading } = useGetWalletSummary();
+  const { data: usdRateSnapshot } = useNgnUsdRate();
   const selectedPlanDetails = PROPERTY_PLAN_DETAILS[selectedPlan];
   const currentUserId = currentUserData?.data?.user?.id ?? '';
   const walletAvailableCredits = walletSummaryData?.data?.wallet.availableBalanceCredits ?? 0;
@@ -1312,6 +1328,14 @@ const RegisterItemWizard: React.FC = () => {
       setRegistrationInProgress(true);
 
       try {
+        setPaymentVisible(false);
+        setPaymentUrl(undefined);
+        setPaymentRef(undefined);
+        setPaymentVerified(false);
+        setPaymentOutcome(null);
+        setPaymentOutcomeMessage(null);
+        await AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+
         // Upload images
         const directAuthToken = await getToken({ skipCache: true });
         const processedImages = await uploadLocalImages(values.images ?? [], directAuthToken);
@@ -1406,7 +1430,7 @@ const RegisterItemWizard: React.FC = () => {
                   planCode: selectedPlan,
                   planName: selectedPlanDetails.name,
                   amountKobo: selectedPlanDetails.priceKobo,
-                  currency: 'NGN',
+                  currency: 'USD',
                   startsAt: settledAt,
                   expiresAt: coverage.expiresAt,
                   issuedAt: settledAt,
@@ -1483,6 +1507,11 @@ const RegisterItemWizard: React.FC = () => {
   const handlePaymentCompleted = useCallback(
     async (url: string) => {
       const urlOutcome = inferPaymentUrlOutcome(url);
+      debugPaymentFlow('callback-received', {
+        url,
+        urlOutcome,
+        paymentRef: paymentRef ?? null,
+      });
 
       if (urlOutcome === 'cancelled') {
         AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
@@ -1499,6 +1528,12 @@ const RegisterItemWizard: React.FC = () => {
         setPaymentOutcome(null);
         setPaymentOutcomeMessage(null);
         const verification = await verifyCheckout(paymentRef);
+        debugPaymentFlow('verify-response', {
+          paymentRef,
+          outcome: verification.data?.outcome ?? null,
+          message: verification.data?.message ?? verification.message ?? null,
+          status: verification.status,
+        });
 
         if (verification.data?.outcome === 'completed') {
           const artifacts = buildArtifactsFromVerification(verification.data, buildPropertySummaryFromForm(), selectedPlan);
@@ -1530,14 +1565,25 @@ const RegisterItemWizard: React.FC = () => {
           return;
         }
 
+        const unresolvedPaymentMessage = verification.data?.message || verification.message || 'We could not confirm this payment.';
+        if (unresolvedPaymentMessage.toLowerCase().includes('abandoned') && urlOutcome !== 'cancelled') {
+          setPaymentOutcome('pending');
+          setPaymentOutcomeMessage(
+            'We are still waiting for Paystack to finish confirming this payment. If you completed the charge, please wait a moment and try again.'
+          );
+          return;
+        }
+
         AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
-        setPaymentOutcome(urlOutcome === 'failed' ? 'failed' : 'failed');
-        setPaymentOutcomeMessage(
-          verification.data?.message || verification.message || 'We could not confirm this payment.'
-        );
+        setPaymentOutcome('failed');
+        setPaymentOutcomeMessage(unresolvedPaymentMessage);
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'We could not verify the payment right now.';
+        debugPaymentFlow('verify-error', {
+          paymentRef: paymentRef ?? null,
+          message,
+        });
         setPaymentOutcome(urlOutcome === 'review' ? 'review' : 'pending');
         setPaymentOutcomeMessage(message);
       }
@@ -1560,6 +1606,12 @@ const RegisterItemWizard: React.FC = () => {
 
         // Verify silently
         const verification = await verifyCheckout(ref);
+        debugPaymentFlow('recover-verify-response', {
+          paymentRef: ref,
+          outcome: verification.data?.outcome ?? null,
+          message: verification.data?.message ?? verification.message ?? null,
+          status: verification.status,
+        });
         if (!mounted) return;
 
         if (verification.data?.outcome === 'completed') {
@@ -1589,11 +1641,18 @@ const RegisterItemWizard: React.FC = () => {
         }
 
         if (verification.data?.outcome === 'failed') {
-          setPaymentOutcome('failed');
-          setPaymentOutcomeMessage(
-            verification.data.message || 'This payment was not completed.'
-          );
-          AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+          const failedMessage = verification.data.message || 'This payment was not completed.';
+
+          if (failedMessage.toLowerCase().includes('abandoned')) {
+            setPaymentOutcome('pending');
+            setPaymentOutcomeMessage(
+              'We are still waiting for Paystack to finish confirming this payment. If you completed the charge, please wait a moment and try again.'
+            );
+          } else {
+            setPaymentOutcome('failed');
+            setPaymentOutcomeMessage(failedMessage);
+            AsyncStorage.removeItem(PENDING_PAYMENT_KEY).catch(() => {});
+          }
         }
 
         if (verification.data?.outcome === 'not_found') {
@@ -1875,7 +1934,7 @@ const RegisterItemWizard: React.FC = () => {
                 />
                 <ReviewRow
                   label="Plan"
-                  value={`${selectedPlanDetails.name} • ${formatPlanPrice(selectedPlanDetails.priceKobo)}`}
+                  value={`${selectedPlanDetails.name} • ${formatPlanPrice(selectedPlanDetails.priceKobo, usdRateSnapshot)}`}
                   icon="card-outline"
                   delay={225}
                 />
@@ -1885,7 +1944,7 @@ const RegisterItemWizard: React.FC = () => {
                     value={
                       selectedPaymentMethod === 'wallet'
                         ? `Catcher Security Credit • ${formatWalletCredits(walletCreditCost)}`
-                        : `Cash / Paystack • ${formatNgnFromKobo(selectedPlanDetails.priceKobo)}`
+                        : `Cash / Paystack • ${formatPlanPrice(selectedPlanDetails.priceKobo, usdRateSnapshot)} • ${formatPlanCheckoutNote(selectedPlanDetails.priceKobo)}`
                     }
                     icon={selectedPaymentMethod === 'wallet' ? 'wallet-outline' : 'cash-outline'}
                     delay={235}
@@ -1913,6 +1972,7 @@ const RegisterItemWizard: React.FC = () => {
                   code={planCode}
                   selected={selectedPlan === planCode}
                   onPress={() => setSelectedPlan(planCode)}
+                  usdRateSnapshot={usdRateSnapshot}
                 />
               ))}
             </Animated.View>
@@ -1927,6 +1987,7 @@ const RegisterItemWizard: React.FC = () => {
               isWalletLoading={isWalletSummaryLoading}
               theme={theme}
               colors={colors}
+              usdRateSnapshot={usdRateSnapshot}
             />
           </Animated.View>
         );
@@ -2008,7 +2069,7 @@ const RegisterItemWizard: React.FC = () => {
               </View>
               <View className="flex-1">
                 <Text className={`text-xs font-semibold ${selectedPlan === 'free' ? 'text-emerald-600' : 'text-primary'}`}>
-                  Selected Plan: {selectedPlanDetails.name} • {formatPlanPrice(selectedPlanDetails.priceKobo)}
+                  Selected Plan: {selectedPlanDetails.name} • {formatPlanPrice(selectedPlanDetails.priceKobo, usdRateSnapshot)}
                 </Text>
                 <Text className="text-[11px] text-muted-foreground">
                   {step === 4
@@ -2068,6 +2129,10 @@ const RegisterItemWizard: React.FC = () => {
           email: formValues.email || currentUserData?.data?.user?.email || undefined,
           phone: formValues.phone || undefined,
           amount: selectedPlanDetails.priceKobo,
+          usdDisplay:
+            selectedPlanDetails.priceKobo > 0
+              ? formatApproxPlanPriceFromNgnKobo(selectedPlanDetails.priceKobo, usdRateSnapshot)
+              : undefined,
         }}
         success={paymentVerified}
         outcome={paymentOutcome}
@@ -2080,3 +2145,17 @@ const RegisterItemWizard: React.FC = () => {
 };
 
 export default RegisterItemWizard;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
