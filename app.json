@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Catcher Mobile",
-    "slug": "ctachersecurities",
+    "slug": "catchersecurities",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -62,9 +62,9 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "b6c857a4-b62a-4436-99e5-c81964c11239"
+        "projectId": "c12ea12e-99cf-47f4-9bf5-2a79252d28cd"
       }
     },
-    "owner": "dexta-synergy-services"
+    "owner": "hopeopus"
   }
 }
