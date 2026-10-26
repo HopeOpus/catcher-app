@@ -1,66 +1,59 @@
+// Mirrors the CSS variables in globals.css for places that need raw colors
+// (icons, native props, SVG). Keep the two in sync.
 export const Colors = {
-    light: {
-        background: 'hsl(0 0% 100%)',
-        foreground: 'hsl(0 0% 10%)',
-
-        card: 'hsl(0 0% 100%)',
-        cardForeground: 'hsl(0 0% 10%)',
-
-        popover: 'hsl(0 0% 100%)',
-        popoverForeground: 'hsl(0 0% 10%)',
-
-        primary: 'hsl(0 0% 18%)',
-        primaryForeground: 'hsl(0 0% 98%)',
-
-        secondary: 'hsl(0 0% 94%)',
-        secondaryForeground: 'hsl(0 0% 15%)',
-
-        muted: 'hsl(0 0% 94%)',
-        mutedForeground: 'hsl(0 0% 45%)',
-
-        accent: 'hsl(0 0% 90%)',
-        accentForeground: 'hsl(0 0% 15%)',
-
-        destructive: 'hsl(0 72% 51%)',
-        destructiveForeground: 'hsl(0 0% 98%)',
-
-        border: 'hsl(0 0% 90%)',
-        input: 'hsl(0 0% 96%)',
-        ring: 'hsl(0 0% 18%)',
-
-        radius: '0.5rem',
-    },
-    dark: {
-        background: 'hsl(0 0% 6%)',
-        foreground: 'hsl(0 0% 96%)',
-
-        card: 'hsl(0 0% 8%)',
-        cardForeground: 'hsl(0 0% 96%)',
-
-        popover: 'hsl(0 0% 8%)',
-        popoverForeground: 'hsl(0 0% 96%)',
-
-        primary: 'hsl(0 0% 88%)',
-        primaryForeground: 'hsl(0 0% 10%)',
-
-        secondary: 'hsl(0 0% 18%)',
-        secondaryForeground: 'hsl(0 0% 90%)',
-
-        muted: 'hsl(0 0% 18%)',
-        mutedForeground: 'hsl(0 0% 60%)',
-
-        accent: 'hsl(0 0% 24%)',
-        accentForeground: 'hsl(0 0% 95%)',
-
-        destructive: 'hsl(0 62% 50%)',
-        destructiveForeground: 'hsl(0 0% 100%)',
-
-        border: 'hsl(0 0% 18%)',
-        input: 'hsl(0 0% 18%)',
-        ring: 'hsl(0 0% 88%)',
-
-        radius: '0.5rem',
-    },
+  light: {
+    background: '#F5F8FC',
+    foreground: '#0F1D33',
+    card: '#FFFFFF',
+    cardForeground: '#0F1D33',
+    popover: '#FFFFFF',
+    popoverForeground: '#0F1D33',
+    primary: '#0F2651',
+    primaryForeground: '#FFFFFF',
+    brand: '#36689E',
+    brandForeground: '#FFFFFF',
+    secondary: '#EAF0F8',
+    secondaryForeground: '#0F2651',
+    muted: '#F0F4F9',
+    mutedForeground: '#5A6A80',
+    accent: '#EAF0F8',
+    accentForeground: '#0F2651',
+    destructive: '#C62828',
+    destructiveForeground: '#FFFFFF',
+    success: '#15803D',
+    warning: '#B45309',
+    border: '#E2E8F0',
+    input: '#D8E0EB',
+    ring: '#36689E',
+    mark: '#0F2651',
+  },
+  dark: {
+    background: '#060D1A',
+    foreground: '#E8EEF7',
+    card: '#0D1828',
+    cardForeground: '#E8EEF7',
+    popover: '#0D1828',
+    popoverForeground: '#E8EEF7',
+    primary: '#9CBDE6',
+    primaryForeground: '#0A1A33',
+    brand: '#7FA5D6',
+    brandForeground: '#0A1A33',
+    secondary: '#14253F',
+    secondaryForeground: '#D6E4F5',
+    muted: '#111F33',
+    mutedForeground: '#94A5BC',
+    accent: '#14253F',
+    accentForeground: '#D6E4F5',
+    destructive: '#F87171',
+    destructiveForeground: '#0A1A33',
+    success: '#4ADE80',
+    warning: '#FBBF24',
+    border: '#1C2B42',
+    input: '#25374F',
+    ring: '#7FA5D6',
+    mark: '#FFFFFF',
+  },
 };
 
 export const COLORS = Colors;
+export type ThemeColors = typeof Colors.light;

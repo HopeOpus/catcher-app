@@ -22,6 +22,23 @@ function mapWebPathToMobileRoute(linkPath: string | null) {
     return "/wallet";
   }
 
+  if (linkPath.startsWith("/dashboard/stolen-reports")) {
+    return "/(tabs)/reports";
+  }
+
+  if (linkPath.startsWith("/dashboard/subscriptions")) {
+    return "/wallet/subscriptions";
+  }
+
+  const receiptMatch = linkPath.match(/\/dashboard\/receipts\/([^/]+)/);
+  if (receiptMatch?.[1]) {
+    return `/items/receipts/${receiptMatch[1]}`;
+  }
+
+  if (linkPath.startsWith("/dashboard/receipts")) {
+    return "/wallet/receipts";
+  }
+
   const propertyMatch = linkPath.match(/\/dashboard\/properties\/([^/]+)/);
   if (propertyMatch?.[1]) {
     return `/items/${propertyMatch[1]}`;
@@ -34,6 +51,10 @@ export function resolveNotificationRoute(notification: AppNotificationRecord) {
   const payloadRoute = getPayloadRoute(notification.payload);
   if (payloadRoute) {
     return payloadRoute;
+  }
+
+  if (notification.stolenReportId || notification.type === "StolenReportUpdated") {
+    return "/(tabs)/reports";
   }
 
   if (notification.coverageId) {

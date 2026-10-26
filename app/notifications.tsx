@@ -1,331 +1,194 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { BlurView } from "expo-blur";
-import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-
-import StackHeader from "@/components/header.stack";
-import { useThemedColors } from "@/hooks/useThemedColors";
-import { resolveNotificationRoute } from "@/lib/notification-routing";
-import { formatWalletDate } from "@/lib/wallet-ui";
+  AlertTriangle,
+  Award,
+  BellOff,
+  Clock,
+  CreditCard,
+  Gift,
+  Send,
+  ShieldCheck,
+  Siren,
+  Wallet,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react-native';
+import { EmptyState, ErrorState, IconTile, SegmentedControl, Skeleton, Text, type IconTone } from '@/components/ui';
 import {
   useArchiveNotification,
   useGetNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationAsRead,
-} from "@/services/api-hooks";
-import type { AppNotificationRecord, AppNotificationStatus } from "@/types/mobile-api";
+} from '@/services/api-hooks';
+import { resolveNotificationRoute } from '@/lib/notification-routing';
+import { cn, formatRelative } from '@/lib/utils';
+import { useThemedColors } from '@/hooks/useThemedColors';
+import type { AppNotificationRecord, AppNotificationType } from '@/types/mobile-api';
 
-const FILTERS: { key: AppNotificationStatus | "all"; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "unread", label: "Unread" },
-  { key: "read", label: "Read" },
-  { key: "archived", label: "Archived" },
-];
+type Filter = 'all' | 'unread' | 'archived';
 
-function getNotificationMeta(type: AppNotificationRecord["type"]) {
-  switch (type) {
-    case "PaymentReceived":
-      return { icon: "card-outline", accent: "#10b981", category: "Payment" };
-    case "PaymentFailed":
-      return { icon: "alert-circle-outline", accent: "#ef4444", category: "Payment" };
-    case "CoverageExpiring":
-    case "GraceStarted":
-    case "CreditsExpiringSoon":
-      return { icon: "time-outline", accent: "#f59e0b", category: "Reminder" };
-    case "PropertyArchived":
-    case "PropertyRestored":
-      return { icon: "shield-checkmark-outline", accent: "#0ea5e9", category: "Property" };
-    case "StolenReportUpdated":
-      return { icon: "warning-outline", accent: "#3b82f6", category: "Security" };
-    case "ReferralSignupDetected":
-    case "ReferralSuccessful":
-      return { icon: "people-outline", accent: "#8b5cf6", category: "Referral" };
-    case "ReferralMilestoneReached":
-    case "AmbassadorBadgeEarned":
-      return { icon: "ribbon-outline", accent: "#d946ef", category: "Referral" };
-    case "CreditsReceived":
-      return { icon: "download-outline", accent: "#10b981", category: "Wallet" };
-    case "CreditsTransferred":
-      return { icon: "paper-plane-outline", accent: "#f97316", category: "Wallet" };
-    case "CreditsExpired":
-      return { icon: "close-circle-outline", accent: "#ef4444", category: "Wallet" };
-    default:
-      return { icon: "notifications-outline", accent: "#64748b", category: "Activity" };
-  }
-}
+const TYPE_META: Partial<Record<AppNotificationType, { icon: LucideIcon; tone: IconTone }>> = {
+  PaymentReceived: { icon: CreditCard, tone: 'success' },
+  PaymentFailed: { icon: XCircle, tone: 'destructive' },
+  CoverageExpiring: { icon: Clock, tone: 'warning' },
+  GraceStarted: { icon: AlertTriangle, tone: 'warning' },
+  PropertyArchived: { icon: AlertTriangle, tone: 'neutral' },
+  PropertyRestored: { icon: ShieldCheck, tone: 'success' },
+  StolenReportUpdated: { icon: Siren, tone: 'destructive' },
+  ReferralSignupDetected: { icon: Gift, tone: 'brand' },
+  ReferralSuccessful: { icon: Gift, tone: 'success' },
+  ReferralMilestoneReached: { icon: Award, tone: 'brand' },
+  AmbassadorBadgeEarned: { icon: Award, tone: 'brand' },
+  CreditsReceived: { icon: Wallet, tone: 'success' },
+  CreditsTransferred: { icon: Send, tone: 'brand' },
+  CreditsExpiringSoon: { icon: Clock, tone: 'warning' },
+  CreditsExpired: { icon: XCircle, tone: 'neutral' },
+};
 
-function NotificationCard({
+function NotificationRow({
   notification,
-  busy,
   onOpen,
   onArchive,
 }: {
   notification: AppNotificationRecord;
-  busy: boolean;
-  onOpen: (notification: AppNotificationRecord) => void;
-  onArchive: (notificationId: string) => void;
+  onOpen: () => void;
+  onArchive: () => void;
 }) {
-  const meta = getNotificationMeta(notification.type);
+  const meta = TYPE_META[notification.type] ?? { icon: Wallet, tone: 'neutral' as const };
+  const unread = notification.status === 'unread';
 
   return (
-    <View className="mb-3 overflow-hidden rounded-3xl border border-border/30">
-      <BlurView
-        intensity={28}
-        tint="default"
-        style={{ padding: 18 }}
-      >
-        <View className="flex-row items-start">
-          <View
-            className="mr-3 h-12 w-12 items-center justify-center rounded-2xl"
-            style={{ backgroundColor: `${meta.accent}18` }}
-          >
-            <Ionicons
-              name={meta.icon as keyof typeof Ionicons.glyphMap}
-              size={22}
-              color={meta.accent}
-            />
-          </View>
-
-          <View className="flex-1">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row flex-1 flex-wrap items-center gap-2 pr-3">
-                <Text className="text-base font-semibold text-foreground">{notification.title}</Text>
-                <View
-                  className="rounded-full px-2.5 py-1"
-                  style={{ backgroundColor: `${meta.accent}15` }}
-                >
-                  <Text className="text-[10px] font-semibold uppercase tracking-[1.2px]" style={{ color: meta.accent }}>
-                    {meta.category}
-                  </Text>
-                </View>
-                {notification.status === "unread" ? (
-                  <View className="rounded-full bg-primary/15 px-2.5 py-1">
-                    <Text className="text-[10px] font-semibold uppercase tracking-[1.2px] text-primary">
-                      Unread
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <Pressable
-                onPress={() => onArchive(notification.id)}
-                disabled={busy || notification.status === "archived"}
-                className={`rounded-full px-3 py-1.5 ${notification.status === "archived" ? "bg-muted/50" : "bg-muted/70"}`}
-              >
-                <Text className="text-[11px] font-semibold text-muted-foreground">
-                  {notification.status === "archived" ? "Archived" : "Archive"}
-                </Text>
-              </Pressable>
-            </View>
-
-            <Text className="mt-3 text-sm leading-6 text-muted-foreground">
-              {notification.message}
-            </Text>
-
-            <View className="mt-4 flex-row items-center justify-between">
-              <View>
-                <Text className="text-[11px] uppercase tracking-[1.2px] text-muted-foreground">
-                  {formatWalletDate(notification.createdAt, true)}
-                </Text>
-                {notification.propertyName ? (
-                  <Text className="mt-1 text-xs text-foreground/80">
-                    {notification.propertyName}
-                  </Text>
-                ) : null}
-              </View>
-
-              <Pressable
-                onPress={() => onOpen(notification)}
-                disabled={busy}
-                className="rounded-2xl bg-primary px-4 py-2.5"
-              >
-                <Text className="text-xs font-semibold text-primary-foreground">Open</Text>
-              </Pressable>
-            </View>
-          </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${unread ? 'Unread. ' : ''}${notification.title}. ${notification.message}`}
+      accessibilityHint="Long press to archive"
+      onPress={onOpen}
+      onLongPress={notification.status !== 'archived' ? onArchive : undefined}
+      className={cn('flex-row px-5 py-4 active:bg-muted', unread && 'bg-brand/5')}
+      style={{ gap: 12 }}
+    >
+      <IconTile icon={meta.icon} tone={meta.tone} size={38} />
+      <View className="flex-1">
+        <View className="flex-row items-start justify-between" style={{ gap: 8 }}>
+          <Text variant="callout" className={cn('flex-1', unread ? 'font-semibold' : 'font-medium')} numberOfLines={2}>
+            {notification.title}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {formatRelative(notification.createdAt)}
+          </Text>
         </View>
-      </BlurView>
-    </View>
+        <Text variant="footnote" tone="muted" className="mt-1" numberOfLines={3}>
+          {notification.message}
+        </Text>
+      </View>
+      {unread ? <View className="mt-1.5 h-2 w-2 rounded-full bg-brand" accessibilityElementsHidden /> : null}
+    </Pressable>
   );
 }
 
 export default function NotificationsScreen() {
-  const { theme, colors } = useThemedColors();
-  const [activeFilter, setActiveFilter] = useState<AppNotificationStatus | "all">("all");
+  const { colors } = useThemedColors();
+  const [filter, setFilter] = useState<Filter>('all');
+  const query = useGetNotifications({ limit: 50, status: filter });
+  const markRead = useMarkNotificationAsRead();
+  const archive = useArchiveNotification();
+  const markAllRead = useMarkAllNotificationsRead();
 
-  const notificationsQuery = useGetNotifications({ limit: 50, status: activeFilter });
-  const markReadMutation = useMarkNotificationAsRead();
-  const archiveMutation = useArchiveNotification();
-  const markAllReadMutation = useMarkAllNotificationsRead();
+  const items = query.data?.data ?? [];
+  const unread = query.data?.unreadCount ?? 0;
 
-  const notifications = notificationsQuery.data?.data ?? [];
-  const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
-  const totalCount = notificationsQuery.data?.count ?? 0;
-
-  const summaryTitle = useMemo(() => {
-    if (activeFilter === "all") {
-      return "Everything in one place";
-    }
-
-    return `${activeFilter.charAt(0).toUpperCase()}${activeFilter.slice(1)} activity`;
-  }, [activeFilter]);
-
-  const isBusy =
-    markReadMutation.isPending || archiveMutation.isPending || markAllReadMutation.isPending;
-
-  const onRefresh = async () => {
-    await notificationsQuery.refetch();
-  };
-
-  const openNotification = async (notification: AppNotificationRecord) => {
-    if (notification.status === "unread") {
-      await markReadMutation.mutateAsync(notification.id).catch(() => null);
-    }
-
+  const open = async (notification: AppNotificationRecord) => {
+    if (notification.status === 'unread') await markRead.mutateAsync(notification.id).catch(() => null);
     const route = resolveNotificationRoute(notification);
-    if (route) {
-      router.push(route as any);
-    }
+    if (route) router.push(route as any);
   };
 
-  const archiveNotification = async (notificationId: string) => {
-    await archiveMutation.mutateAsync(notificationId).catch(() => null);
+  const confirmArchive = (notification: AppNotificationRecord) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    Alert.alert('Archive this notification?', notification.title, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Archive', onPress: () => archive.mutateAsync(notification.id).catch(() => null) },
+    ]);
   };
-
-  const markAllAsRead = async () => {
-    if (unreadCount <= 0) {
-      return;
-    }
-
-    await markAllReadMutation.mutateAsync().catch(() => null);
-  };
-
-  const isInitialLoading = notificationsQuery.isLoading && notifications.length === 0;
 
   return (
-    <SafeAreaView edges={["bottom"]} className={`${theme} flex-1 bg-background`}>
-      <StackHeader title="Notifications" />
-
-      {isInitialLoading ? (
-        <View className="flex-1 items-center justify-center px-6">
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text className="mt-4 text-sm text-muted-foreground">Loading your updates...</Text>
-        </View>
-      ) : (
-        <ScrollView
-          className="flex-1"
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={notificationsQuery.isRefetching}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
+    <View className="flex-1 bg-background">
+      <Stack.Screen
+        options={{
+          headerRight: () =>
+            unread > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={10}
+                disabled={markAllRead.isPending}
+                onPress={() => markAllRead.mutateAsync().catch(() => null)}
+              >
+                <Text variant="callout" tone="brand" className="font-semibold">
+                  Mark all read
+                </Text>
+              </Pressable>
+            ) : null,
+        }}
+      />
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <NotificationRow notification={item} onOpen={() => open(item)} onArchive={() => confirmArchive(item)} />
+        )}
+        ItemSeparatorComponent={() => <View className="ml-[70px] h-px bg-border" />}
+        ListHeaderComponent={
+          <View className="px-5 pb-3 pt-2">
+            <SegmentedControl<Filter>
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'unread', label: unread > 0 ? `Unread (${unread})` : 'Unread' },
+                { value: 'archived', label: 'Archived' },
+              ]}
             />
-          }
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-        >
-          <View className="mt-3 overflow-hidden rounded-[28px] border border-border/30 bg-primary px-5 py-5">
-            <View className="flex-row items-start justify-between">
-              <View className="flex-1 pr-4">
-                <Text className="text-xs font-semibold uppercase tracking-[1.6px] text-primary-foreground/75">
-                  Notification Center
-                </Text>
-                <Text className="mt-2 text-2xl font-bold text-primary-foreground">
-                  {summaryTitle}
-                </Text>
-                <Text className="mt-2 text-sm leading-6 text-primary-foreground/80">
-                  Track referrals, wallet activity, payments, and security events without leaving the app flow.
-                </Text>
-              </View>
-
-              <View className="h-14 w-14 items-center justify-center rounded-3xl bg-primary-foreground/15">
-                <Ionicons name="notifications-outline" size={26} color="#ffffff" />
-              </View>
-            </View>
-
-            <View className="mt-5 flex-row gap-3">
-              <View className="flex-1 rounded-2xl bg-primary-foreground/12 px-4 py-3">
-                <Text className="text-[11px] uppercase tracking-[1.3px] text-primary-foreground/70">
-                  Total
-                </Text>
-                <Text className="mt-1 text-lg font-semibold text-primary-foreground">{totalCount}</Text>
-              </View>
-              <View className="flex-1 rounded-2xl bg-primary-foreground/12 px-4 py-3">
-                <Text className="text-[11px] uppercase tracking-[1.3px] text-primary-foreground/70">
-                  Unread
-                </Text>
-                <Text className="mt-1 text-lg font-semibold text-primary-foreground">{unreadCount}</Text>
-              </View>
-            </View>
-
-            <Pressable
-              onPress={markAllAsRead}
-              disabled={isBusy || unreadCount <= 0}
-              className={`mt-5 self-start rounded-2xl px-4 py-2.5 ${unreadCount > 0 ? "bg-primary-foreground" : "bg-primary-foreground/20"}`}
-            >
-              <Text className={`text-xs font-semibold ${unreadCount > 0 ? "text-primary" : "text-primary-foreground/60"}`}>
-                Mark all as read
+            {items.length > 0 && filter !== 'archived' ? (
+              <Text variant="caption" tone="muted" className="mt-2 text-center">
+                Long-press a notification to archive it
               </Text>
-            </Pressable>
+            ) : null}
+            {query.data?.error ? <ErrorState className="mt-4" title="Couldn't load notifications" onRetry={() => query.refetch()} /> : null}
           </View>
-
-          <View className="mt-6 flex-row flex-wrap gap-2">
-            {FILTERS.map((filter) => {
-              const active = activeFilter === filter.key;
-              return (
-                <Pressable
-                  key={filter.key}
-                  onPress={() => setActiveFilter(filter.key)}
-                  className={`rounded-full px-4 py-2.5 ${active ? "bg-primary" : "bg-muted/60"}`}
-                >
-                  <Text className={`text-xs font-semibold ${active ? "text-primary-foreground" : "text-muted-foreground"}`}>
-                    {filter.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View className="mt-6">
-            {notifications.length > 0 ? (
-              notifications.map((notification) => (
-                <NotificationCard
-                  key={notification.id}
-                  notification={notification}
-                  busy={isBusy}
-                  onOpen={openNotification}
-                  onArchive={archiveNotification}
-                />
-              ))
-            ) : (
-              <View className="overflow-hidden rounded-3xl border border-dashed border-border/40">
-                <BlurView intensity={28} tint={theme === "dark" ? "dark" : "light"} style={{ padding: 28 }}>
-                  <View className="items-center">
-                    <View className="h-16 w-16 items-center justify-center rounded-3xl bg-muted/50">
-                      <Ionicons name="mail-open-outline" size={28} color={colors.mutedForeground} />
-                    </View>
-                    <Text className="mt-4 text-lg font-semibold text-foreground">
-                      Nothing here yet
-                    </Text>
-                    <Text className="mt-2 text-center text-sm leading-6 text-muted-foreground">
-                      New referral milestones, wallet events, and payment updates will show up here as they happen.
-                    </Text>
+        }
+        ListEmptyComponent={
+          query.isLoading ? (
+            <View className="px-5" style={{ gap: 14 }}>
+              {[0, 1, 2, 3].map((index) => (
+                <View key={index} className="flex-row" style={{ gap: 12 }}>
+                  <Skeleton width={38} height={38} radius={10} />
+                  <View className="flex-1" style={{ gap: 6 }}>
+                    <Skeleton width="70%" height={14} />
+                    <Skeleton width="90%" height={12} />
                   </View>
-                </BlurView>
-              </View>
-            )}
-          </View>
-        </ScrollView>
-      )}
-    </SafeAreaView>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View className="px-5">
+              <EmptyState
+                icon={BellOff}
+                title={filter === 'unread' ? "You're all caught up" : filter === 'archived' ? 'Nothing archived' : 'No notifications yet'}
+                message={
+                  filter === 'all'
+                    ? 'Payments, plan reminders, report updates and credit activity show up here.'
+                    : undefined
+                }
+              />
+            </View>
+          )
+        }
+        contentContainerStyle={{ paddingBottom: 32 }}
+        refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => query.refetch()} tintColor={colors.brand} />}
+      />
+    </View>
   );
 }

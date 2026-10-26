@@ -1,15 +1,16 @@
-import { Stack } from 'expo-router'
-import React from 'react'
+import { Stack } from 'expo-router';
+import React from 'react';
+import { useStackScreenOptions } from '@/hooks/useStackScreenOptions';
 
-const Layout = () => {
+export default function ItemsLayout() {
+  const screenOptions = useStackScreenOptions();
+
   return (
-    <Stack>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="coverage/[coverageId]" options={{ headerShown: false }} />
-        <Stack.Screen name="receipts/[receiptNumber]" options={{ headerShown: false }} />
+    <Stack screenOptions={screenOptions}>
+      <Stack.Screen name="[id]" options={{ title: 'Property' }} />
+      <Stack.Screen name="edit/[id]" options={{ title: 'Edit property', presentation: 'modal' }} />
+      <Stack.Screen name="coverage/[coverageId]" options={{ title: 'Property plan' }} />
+      <Stack.Screen name="receipts/[receiptNumber]" options={{ title: 'Receipt' }} />
     </Stack>
-  )
+  );
 }
-
-export default Layout

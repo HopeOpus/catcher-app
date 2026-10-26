@@ -1,241 +1,109 @@
-import React, { useRef, useState } from 'react';
-import { View, Text, Pressable, useWindowDimensions } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  interpolate, 
-  Extrapolate, 
-  useAnimatedScrollHandler,
-  runOnJS,
-  runOnUI,
-  SharedValue,
-  useAnimatedRef,
-  scrollTo,
-} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeInDown, FadeIn, useReducedMotion } from 'react-native-reanimated';
+import { Camera, SearchCheck, Siren } from 'lucide-react-native';
+import { CatcherLogo, CatcherMark } from '@/components/brand/CatcherMark';
+import { Button, IconTile, Text } from '@/components/ui';
 import { useThemedColors } from '@/hooks/useThemedColors';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 
-interface Slide {
-  key: string;
-  title: string;
-  subtitle: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  cta?: string; // optional inline CTA label
-}
-
-const slides: Slide[] = [
+const VALUES = [
   {
-    key: 'register',
-    title: 'Register Your Valuables',
-    subtitle: 'Create a trusted ownership record for each device or item. A secure fingerprint (serial) that proves it is yours.',
-    icon: 'shield-checkmark-outline'
+    icon: Camera,
+    title: 'Register with photos and serials',
+    body: 'A clean ownership record for every valuable you own.',
   },
   {
-    key: 'search',
-    title: 'Search The Global Registry',
-    subtitle: 'Instantly look up a serial to see if an item is Safe, Stolen, or Unknown. Open, fast, transparent.',
-    icon: 'scan-outline',
-    cta: 'Search Registry'
+    icon: SearchCheck,
+    title: 'Verify before you buy',
+    body: 'Check ownership and theft status in the public registry.',
   },
   {
-    key: 'verify',
-    title: 'Verify Before You Buy',
-    subtitle: 'Run a quick check while meeting a seller. Confidence in seconds helps you avoid bad deals.',
-    icon: 'search-outline'
+    icon: Siren,
+    title: 'Respond fast if it goes missing',
+    body: 'Report it stolen and the registry warns buyers right away.',
   },
-  {
-    key: 'protect',
-    title: 'Respond Fast If Stolen',
-    subtitle: 'Flip an item to “Stolen” and broadcast the warning publicly. Transparency shrinks the market for theft.',
-    icon: 'alert-circle-outline'
-  }
-];
+] as const;
 
-const DOT_SIZE = 8;
+const PANEL_NAVY = '#0F2651';
+const PANEL_STEEL = '#36689E';
 
-const SlideItem: React.FC<{ slide: Slide; index: number; width: number; scrollX: SharedValue<number>; colors: any; onSearchPress?: () => void; }> = ({ slide, index, width, scrollX, colors, onSearchPress }) => {
-  const circleStyle = useAnimatedStyle(() => {
-    const input = [(index - 1) * width, index * width, (index + 1) * width];
-    return {
-      transform: [
-        { scale: interpolate(scrollX.value, input, [0.5, 1, 0.5], Extrapolate.CLAMP) },
-        { rotate: interpolate(scrollX.value, input, [-25, 0, 25], Extrapolate.CLAMP) + 'deg' }
-      ],
-      opacity: interpolate(scrollX.value, input, [0.25, 1, 0.25], Extrapolate.CLAMP)
-    };
-  });
-  const iconInsideStyle = useAnimatedStyle(() => {
-    const input = [(index - 1) * width, index * width, (index + 1) * width];
-    return {
-      transform: [{ scale: interpolate(scrollX.value, input, [0.4, 1, 0.4], Extrapolate.CLAMP) }]
-    };
-  });
-  const titleStyle = useAnimatedStyle(() => {
-    const input = [(index - 1) * width, index * width, (index + 1) * width];
-    return {
-      opacity: interpolate(scrollX.value, input, [0, 1, 0], Extrapolate.CLAMP),
-      transform: [{ translateY: interpolate(scrollX.value, input, [30, 0, -30], Extrapolate.CLAMP) }]
-    };
-  });
-  const subtitleStyle = useAnimatedStyle(() => {
-    const input = [(index - 1) * width, index * width, (index + 1) * width];
-    return {
-      opacity: interpolate(scrollX.value, input, [0, 1, 0], Extrapolate.CLAMP),
-      transform: [{ translateY: interpolate(scrollX.value, input, [20, 0, -20], Extrapolate.CLAMP) }]
-    };
-  });
+export default function WelcomeScreen() {
+  const insets = useSafeAreaInsets();
+  const { colors } = useThemedColors();
+  const reduceMotion = useReducedMotion();
+  const enter = (delay: number) => (reduceMotion ? FadeIn.duration(1) : FadeInDown.delay(delay).duration(520));
+
   return (
-    <View style={{ width }} className="px-7 justify-center items-center">
-      <Animated.View style={circleStyle} className="w-32 h-32 rounded-full mb-10 items-center justify-center bg-primary shadow-xl">
-        <Animated.View style={iconInsideStyle}>
-          <Ionicons name={slide.icon} size={40} color={colors.primaryForeground} />
+    <View className="flex-1 bg-background">
+      <View style={[styles.panel, { paddingTop: insets.top + 16 }]}>
+        <View style={styles.markBleed} pointerEvents="none">
+          <CatcherMark size={420} color={PANEL_STEEL} />
+        </View>
+
+        <View className="px-6">
+          <CatcherLogo size={30} color="#FFFFFF" />
+        </View>
+
+        <Animated.View entering={enter(80)} className="mt-auto px-6 pb-8">
+          <Text variant="display" className="text-white" style={{ fontSize: 40, lineHeight: 44 }} accessibilityRole="header">
+            Protect what you own.
+          </Text>
+          <Text variant="callout" className="mt-3 text-white/80" style={{ maxWidth: 340 }}>
+            Register valuables with photos and serial numbers, keep a clean ownership record, and
+            respond quickly if something goes missing.
+          </Text>
         </Animated.View>
-      </Animated.View>
-      <Animated.Text style={titleStyle} className="text-3xl font-semibold text-center text-foreground tracking-tight leading-snug mb-4">
-        {slide.title}
-      </Animated.Text>
-      <Animated.Text style={subtitleStyle} className="text-base text-center text-muted-foreground leading-6 px-2 mb-4">
-        {slide.subtitle}
-      </Animated.Text>
-      {slide.cta && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onSearchPress}
-          className="mt-1 px-5 py-3 rounded-xl bg-primary/90 active:bg-primary w-56 items-center shadow-md"
-        >
-          <Text className="text-sm font-semibold tracking-wide text-primary-foreground">{slide.cta}</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-};
-
-const Dot: React.FC<{ i: number; width: number; scrollX: SharedValue<number>; }> = ({ i, width, scrollX }) => {
-  const style = useAnimatedStyle(() => {
-    const input = [(i - 1) * width, i * width, (i + 1) * width];
-    return {
-      width: interpolate(scrollX.value, input, [DOT_SIZE, DOT_SIZE * 3, DOT_SIZE], Extrapolate.CLAMP),
-      opacity: interpolate(scrollX.value, input, [0.3, 1, 0.3], Extrapolate.CLAMP),
-      transform: [{ scale: interpolate(scrollX.value, input, [0.7, 1.15, 0.7], Extrapolate.CLAMP) }]
-    };
-  });
-  return <Animated.View style={style} className="h-2 rounded-full mx-1 bg-primary" />;
-};
-
-const WelcomeScreen: React.FC = () => {
-  const { theme, colors } = useThemedColors();
-  const { width: winWidth } = useWindowDimensions();
-  const scrollRef = useAnimatedRef<Animated.ScrollView>();
-  const scrollX = useSharedValue(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const lastReported = useRef(0);
-
-  const onScroll = useAnimatedScrollHandler({
-    onScroll: (e) => {
-      scrollX.value = e.contentOffset.x;
-      const idx = Math.round(e.contentOffset.x / winWidth);
-      if (idx !== lastReported.current) {
-        lastReported.current = idx;
-        runOnJS(setActiveIndex)(idx);
-      }
-    }
-  });
-
-  const handleSkip = () => router.replace('/auth/login');
-  const handleGetStarted = () => router.replace('/auth/login');
-  // Inline search CTA: could pass redirect param for later handling in login
-  const handleSearchCTA = () => {
-    router.replace('/auth/login?redirect=/(tabs)/search');
-  };
-
-  const goTo = (index: number) => {
-    const clamped = Math.max(0, Math.min(slides.length - 1, index));
-    const x = clamped * winWidth;
-    // Primary: UI-thread scroll for Animated.ScrollView
-    runOnUI(() => {
-      'worklet';
-      scrollTo(scrollRef, x, 0, true);
-    })();
-    // Fallback: JS-thread scroll for non-reanimated environments
-    setTimeout(() => {
-      scrollRef?.current?.scrollTo?.({ x, y: 0, animated: true });
-    }, 0);
-  };
-
-  return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`}>
-      <View className="absolute top-4 right-5 z-20">
-        <Pressable onPress={handleSkip} hitSlop={12} className="px-3 py-1 rounded-full bg-muted/60">
-          <Text className="text-xs font-medium text-foreground">Skip</Text>
-        </Pressable>
       </View>
 
-      <View className="pt-6 pb-4 px-6">
-        <Text className="text-2xl font-bold text-primary text-center">Catcher</Text>
-        <Text className="text-sm text-muted-foreground text-center mt-1">Protects What Matters Most</Text>
-        <Text className="text-xs text-muted-foreground text-center mt-0.5">Choose To Be Safe</Text>
-      </View>
-
-      <Animated.ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        scrollEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        className="flex-1"
-        contentContainerStyle={{ alignItems: 'center' }}
-      >
-        {slides.map((s, i) => (
-          <SlideItem
-            key={s.key}
-            slide={s}
-            index={i}
-            width={winWidth}
-            scrollX={scrollX}
-            colors={colors}
-            onSearchPress={s.key === 'search' ? handleSearchCTA : undefined}
-          />
-        ))}
-      </Animated.ScrollView>
-
-      <View className="px-8 pb-8 pt-2">
-        <View className="flex-row justify-center items-center mb-8">
-          {slides.map((_, i) => (
-            <Dot key={i} i={i} width={winWidth} scrollX={scrollX} />
+      <View className="justify-between px-6 pt-6" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+        <View style={{ gap: 18 }}>
+          {VALUES.map((value, index) => (
+            <Animated.View key={value.title} entering={enter(180 + index * 70)} className="flex-row items-start" style={{ gap: 14 }}>
+              <IconTile icon={value.icon} size={40} />
+              <View className="flex-1">
+                <Text variant="subhead">{value.title}</Text>
+                <Text variant="footnote" tone="muted" className="mt-0.5">
+                  {value.body}
+                </Text>
+              </View>
+            </Animated.View>
           ))}
         </View>
-        <Pressable onPress={()=>router.push('/info')} className="mb-6 self-center" accessibilityRole="button">
-          <Text className="text-xs font-medium text-primary">Learn more about how Catcher works</Text>
-        </Pressable>
 
-        <View className="flex-row items-center justify-between">
-                {/* Back */}
-                  <Pressable
-                    disabled={activeIndex === 0}
-                    onPress={() => goTo(Math.max(0, activeIndex - 1))}
-                    className={`px-4 py-3 rounded-xl border border-border ${activeIndex === 0 ? 'opacity-30' : 'opacity-100'}`}
-                  >
-                    <Text className="text-sm text-foreground">Back</Text>
-                  </Pressable>
-
-                <Pressable
-                  onPress={() => {
-                    if (activeIndex === slides.length - 1) handleGetStarted(); else goTo(activeIndex + 1);
-                  }}
-                  className="flex-1 ml-4 rounded-xl bg-primary py-4 items-center shadow-lg"
-                >
-                  <Text className="text-base font-semibold text-primary-foreground">
-                    {activeIndex === slides.length - 1 ? 'Get Started' : 'Next'}
-                  </Text>
-                </Pressable>
-        </View>
+        <Animated.View entering={enter(420)} style={{ gap: 10 }} className="mt-6">
+          <Button label="Create account" size="lg" fullWidth onPress={() => router.push('/auth/register')} />
+          <Button label="Sign in" size="lg" variant="secondary" fullWidth onPress={() => router.push('/auth/login')} />
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/info')}
+            hitSlop={8}
+            className="mt-1 min-h-[44px] items-center justify-center"
+          >
+            <Text variant="footnote" tone="muted">
+              New to Catcher? <Text variant="footnote" className="font-semibold" style={{ color: colors.brand }}>See how it works</Text>
+            </Text>
+          </Pressable>
+        </Animated.View>
       </View>
-    </SafeAreaView>
+    </View>
   );
-};
+}
 
-export default WelcomeScreen;
+const styles = StyleSheet.create({
+  panel: {
+    backgroundColor: PANEL_NAVY,
+    flex: 1,
+    minHeight: 280,
+    overflow: 'hidden',
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  markBleed: {
+    position: 'absolute',
+    right: -150,
+    top: -24,
+    opacity: 0.28,
+  },
+});

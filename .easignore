@@ -39,3 +39,11 @@ yarn-error.*
 app-example
 
 isubscribe-push-firebase-adminsdk-fbsvc-6d0f4f8815.json
+# env files: never upload. EXPO_PUBLIC_* values come from EAS environment variables.
+.env
+.env.*
+!.env.example
+
+# generated native projects (rebuilt by prebuild)
+/ios
+/android

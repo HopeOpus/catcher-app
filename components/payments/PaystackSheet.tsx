@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Modal, View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { WebView, WebViewNavigation } from 'react-native-webview';
-import { useThemedColors } from '@/hooks/useThemedColors';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
+import { WebView, type WebViewNavigation } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import { CircleCheck, CircleX, Clock, Lock, SearchCheck, TriangleAlert, X, type LucideIcon } from 'lucide-react-native';
+import { Button, Text } from '@/components/ui';
+import { formatNairaFromKobo } from '@/lib/utils';
+import { useThemedColors } from '@/hooks/useThemedColors';
 
 // Callback URL patterns to detect payment completion
 const CALLBACK_PATTERNS = [
@@ -75,31 +75,11 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
   outcome,
   outcomeMessage,
 }) => {
-  const { theme, colors } = useThemedColors();
+  const { colors } = useThemedColors();
   const [paymentState, setPaymentState] = useState<PaymentState>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [loadProgress, setLoadProgress] = useState(0);
   const webViewRef = useRef<WebView>(null);
   const hasCompletedRef = useRef(false);
-
-  // Spinner animation
-  const spinnerRotation = useSharedValue(0);
-
-  useEffect(() => {
-    if (paymentState === 'loading' || paymentState === 'processing') {
-      spinnerRotation.value = withRepeat(
-        withTiming(360, { duration: 1000, easing: Easing.linear }),
-        -1,
-        false
-      );
-    } else {
-      spinnerRotation.value = 0;
-    }
-  }, [paymentState, spinnerRotation]);
-
-  const spinnerStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${spinnerRotation.value}deg` }],
-  }));
 
   // Reset state when modal opens
   useEffect(() => {
@@ -200,304 +180,130 @@ export const PaystackSheet: React.FC<PaystackSheetProps> = ({
     onClose();
   }, [paymentState, onClose, onCancel]);
 
-  // Format amount
-  const formattedAmount = meta?.amount ? `₦${(meta.amount / 100).toLocaleString()}` : null;
+  type Panel = { icon: LucideIcon; tone: 'success' | 'warning' | 'destructive' | 'brand'; title: string; body: string };
+  const panels: Partial<Record<PaymentState, Panel>> = {
+    success: {
+      icon: CircleCheck,
+      tone: 'success',
+      title: 'Payment confirmed',
+      body: outcomeMessage || 'Your payment went through. Finishing up…',
+    },
+    pending: {
+      icon: Clock,
+      tone: 'brand',
+      title: 'Payment processing',
+      body: outcomeMessage || "Your payment is still being confirmed. You can close this — we'll keep checking.",
+    },
+    review: {
+      icon: SearchCheck,
+      tone: 'warning',
+      title: 'Payment under review',
+      body: outcomeMessage || "Paystack is reviewing this payment. We'll update your plan when it clears.",
+    },
+    failed: {
+      icon: CircleX,
+      tone: 'destructive',
+      title: 'Payment failed',
+      body: outcomeMessage || "The payment didn't go through and you weren't charged. Try again or use another card.",
+    },
+    cancelled: {
+      icon: TriangleAlert,
+      tone: 'warning',
+      title: 'Payment cancelled',
+      body: outcomeMessage || 'The checkout was cancelled. You were not charged.',
+    },
+    error: {
+      icon: TriangleAlert,
+      tone: 'destructive',
+      title: "Payment page didn't load",
+      body: errorMessage || 'Check your connection and try again.',
+    },
+  };
 
-  // Render header
-  const renderHeader = () => (
-    <View className="border-b border-border/30">
-      <LinearGradient
-        colors={theme === 'dark'
-          ? ['rgba(99, 102, 241, 0.1)', 'rgba(139, 92, 246, 0.05)']
-          : ['rgba(99, 102, 241, 0.08)', 'rgba(139, 92, 246, 0.03)']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{ paddingHorizontal: 16, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-      >
-        <View className="flex-row items-center">
-          <View className="w-10 h-10 rounded-xl bg-primary/10 items-center justify-center mr-3">
-            <Ionicons name="card-outline" size={20} color={colors.primary} />
-          </View>
-          <View>
-            <Text className="text-foreground font-semibold text-base">Secure Payment</Text>
-            {(meta?.email || formattedAmount) && (
-              <Text className="text-xs text-muted-foreground mt-0.5">
-                {meta?.email ? `${meta.email}` : ''}
-                {meta?.email && formattedAmount ? ' • ' : ''}
-                {formattedAmount}
-              </Text>
-            )}
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={handleClose}
-          className="w-9 h-9 rounded-full bg-muted/50 items-center justify-center"
-        >
-          <Ionicons name="close" size={20} color={colors.mutedForeground} />
-        </TouchableOpacity>
-      </LinearGradient>
-
-      {/* Progress indicator */}
-      {paymentState === 'loading' && loadProgress > 0 && loadProgress < 1 && (
-        <View className="h-1 bg-muted/30">
-          <View
-            className="h-full bg-primary"
-            style={{ width: `${loadProgress * 100}%` }}
-          />
-        </View>
-      )}
-    </View>
-  );
-
-  // Render success state
-  const renderSuccess = () => (
-    <Animated.View
-      entering={FadeIn.duration(300)}
-      className="flex-1 items-center justify-center px-6"
-    >
-      <View className="items-center">
-        <LinearGradient
-          colors={['#10b981', '#059669']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{ width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center', marginBottom: 24 }}
-        >
-          <Ionicons name="checkmark" size={40} color="#ffffff" />
-        </LinearGradient>
-
-        <Text className="text-2xl font-bold text-foreground mb-2 text-center">
-          Payment Successful!
-        </Text>
-        <Text className="text-base text-muted-foreground text-center mb-6">
-          {formattedAmount ? `Your payment of ${formattedAmount} has been processed.` : 'Your payment has been processed.'}
-        </Text>
-
-        <View className="w-full rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 mb-6">
-          <View className="flex-row items-center">
-            <Ionicons name="information-circle" size={18} color="#10b981" />
-            <Text className="text-sm text-emerald-600 ml-2 flex-1">
-              Finalizing your registration. Please wait...
-            </Text>
-          </View>
-        </View>
-
-        <ActivityIndicator size="small" color={colors.primary} />
-      </View>
-    </Animated.View>
-  );
-
-  // Render error state
-  const renderError = () => (
-    <Animated.View
-      entering={FadeIn.duration(300)}
-      className="flex-1 items-center justify-center px-6"
-    >
-      <View className="items-center">
-        <View className="w-20 h-20 rounded-full bg-destructive/10 items-center justify-center mb-6">
-          <Ionicons name="alert-circle" size={40} color={colors.destructive} />
-        </View>
-
-        <Text className="text-xl font-bold text-foreground mb-2 text-center">
-          Something Went Wrong
-        </Text>
-        <Text className="text-sm text-muted-foreground text-center mb-6 px-4">
-          {errorMessage || 'Unable to load payment page. Please check your connection and try again.'}
-        </Text>
-
-        <TouchableOpacity
-          onPress={handleRetry}
-          className="bg-primary rounded-xl px-8 py-3 mb-4"
-        >
-          <Text className="text-primary-foreground font-semibold">Try Again</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={handleClose}>
-          <Text className="text-muted-foreground">Cancel Payment</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  // Render cancelled state
-  const renderCancelled = () => (
-    <Animated.View
-      entering={FadeIn.duration(300)}
-      className="flex-1 items-center justify-center px-6"
-    >
-      <View className="items-center">
-        <View className="w-20 h-20 rounded-full bg-amber-500/10 items-center justify-center mb-6">
-          <Ionicons name="close-circle" size={40} color="#f59e0b" />
-        </View>
-
-        <Text className="text-xl font-bold text-foreground mb-2 text-center">
-          Payment Cancelled
-        </Text>
-        <Text className="text-sm text-muted-foreground text-center mb-6">
-          Your payment was cancelled. No charges were made.
-        </Text>
-
-        <TouchableOpacity
-          onPress={handleClose}
-          className="bg-primary rounded-xl px-8 py-3"
-        >
-          <Text className="text-primary-foreground font-semibold">Close</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  const renderPending = () => (
-    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
-      <View className="items-center">
-        <Animated.View style={spinnerStyle}>
-          <Ionicons name="time-outline" size={40} color={colors.primary} />
-        </Animated.View>
-        <Text className="mt-6 text-2xl font-bold text-foreground text-center">
-          Payment Pending
-        </Text>
-        <Text className="mt-2 text-sm text-muted-foreground text-center">
-          {outcomeMessage || 'Your payment is still being confirmed. The backend webhook will keep finalizing it in the background.'}
-        </Text>
-        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
-          <Text className="text-primary-foreground font-semibold">Close</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  const renderReview = () => (
-    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
-      <View className="items-center">
-        <View className="w-20 h-20 rounded-full bg-amber-500/10 items-center justify-center mb-6">
-          <Ionicons name="search" size={36} color="#f59e0b" />
-        </View>
-        <Text className="text-2xl font-bold text-foreground text-center">
-          Payment Under Review
-        </Text>
-        <Text className="mt-2 text-sm text-muted-foreground text-center">
-          {outcomeMessage || 'Your payment needs a little more review. We will keep checking in the background.'}
-        </Text>
-        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
-          <Text className="text-primary-foreground font-semibold">Close</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  const renderFailed = () => (
-    <Animated.View entering={FadeIn.duration(300)} className="flex-1 items-center justify-center px-6">
-      <View className="items-center">
-        <View className="w-20 h-20 rounded-full bg-destructive/10 items-center justify-center mb-6">
-          <Ionicons name="close-circle" size={40} color={colors.destructive} />
-        </View>
-        <Text className="text-2xl font-bold text-foreground text-center">
-          Payment Failed
-        </Text>
-        <Text className="mt-2 text-sm text-muted-foreground text-center">
-          {outcomeMessage || 'We could not confirm this payment. You can close this screen and try again.'}
-        </Text>
-        <TouchableOpacity onPress={handleClose} className="mt-6 bg-primary rounded-xl px-8 py-3">
-          <Text className="text-primary-foreground font-semibold">Close</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  // Render loading state
-  const renderLoading = () => (
-    <View className="flex-1 items-center justify-center">
-      <Animated.View style={spinnerStyle}>
-        <Ionicons name="refresh" size={32} color={colors.primary} />
-      </Animated.View>
-      <Text className="text-muted-foreground mt-4">Loading payment page...</Text>
-    </View>
-  );
-
-  // Render WebView
-  const renderWebView = () => (
-    <View className="flex-1">
-      {!authorizationUrl ? (
-        renderLoading()
-      ) : (
-        <>
-          <WebView
-            ref={webViewRef}
-            source={{ uri: authorizationUrl }}
-            onLoadStart={() => setPaymentState('loading')}
-            onLoadEnd={() => {
-              if (paymentState === 'loading') {
-                setPaymentState('ready');
-              }
-            }}
-            onLoadProgress={({ nativeEvent }) => setLoadProgress(nativeEvent.progress)}
-            onNavigationStateChange={handleNavigationStateChange}
-            onError={handleError}
-            onHttpError={handleHttpError}
-            startInLoadingState
-            renderLoading={() => (
-              <View className="absolute inset-0 items-center justify-center bg-background">
-                <ActivityIndicator size="large" color={colors.primary} />
-              </View>
-            )}
-            javaScriptEnabled
-            domStorageEnabled
-            thirdPartyCookiesEnabled
-            sharedCookiesEnabled
-            cacheEnabled={false}
-            incognito={false}
-          />
-
-          {/* Loading overlay */}
-          {paymentState === 'loading' && (
-            <View className="absolute inset-0 items-center justify-center bg-background/80">
-              <Animated.View style={spinnerStyle}>
-                <Ionicons name="refresh" size={32} color={colors.primary} />
-              </Animated.View>
-              <Text className="text-muted-foreground mt-4">Loading secure payment...</Text>
-            </View>
-          )}
-        </>
-      )}
-    </View>
-  );
-
-  // Render footer with security note
-  const renderFooter = () => (
-    <View className="px-4 py-3 border-t border-border/30 bg-muted/20">
-      <View className="flex-row items-center justify-center">
-        <Ionicons name="lock-closed" size={12} color={colors.mutedForeground} />
-        <Text className="text-[10px] text-muted-foreground ml-1.5">
-          Secured by Paystack • 256-bit SSL encryption
-        </Text>
-      </View>
-    </View>
-  );
+  const state: PaymentState = externalSuccess ? 'success' : paymentState;
+  const panel = panels[state];
+  const toneColor = panel
+    ? { success: colors.success, warning: colors.warning, destructive: colors.destructive, brand: colors.brand }[panel.tone]
+    : colors.brand;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
-      <SafeAreaView className={`flex-1 ${theme} bg-background`}>
-        {renderHeader()}
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
+      <SafeAreaView edges={['bottom']} className="flex-1 bg-background">
+        <View className="flex-row items-center border-b border-border px-4 py-3" style={{ gap: 12 }}>
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-accent">
+            <Lock size={16} color={colors.brand} />
+          </View>
+          <View className="flex-1">
+            <Text variant="subhead">Secure payment</Text>
+            <Text variant="footnote" tone="muted">
+              {meta?.amount ? `${formatNairaFromKobo(meta.amount)} · ` : ''}Paystack
+            </Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close payment" hitSlop={10} onPress={handleClose} className="h-9 w-9 items-center justify-center rounded-full bg-muted">
+            <X size={18} color={colors.foreground} />
+          </Pressable>
+        </View>
 
-        {/* Content based on state */}
-        {paymentState === 'success' || externalSuccess ? (
-          renderSuccess()
-        ) : paymentState === 'pending' ? (
-          renderPending()
-        ) : paymentState === 'review' ? (
-          renderReview()
-        ) : paymentState === 'failed' ? (
-          renderFailed()
-        ) : paymentState === 'error' ? (
-          renderError()
-        ) : paymentState === 'cancelled' ? (
-          renderCancelled()
+        {panel ? (
+          <View className="flex-1 items-center justify-center px-8">
+            <panel.icon size={56} color={toneColor} strokeWidth={1.6} />
+            <Text variant="title2" className="mt-5 text-center" accessibilityRole="header">
+              {panel.title}
+            </Text>
+            <Text variant="callout" tone="muted" className="mt-2 text-center">
+              {panel.body}
+            </Text>
+            {state === 'success' ? (
+              <ActivityIndicator className="mt-6" color={colors.brand} />
+            ) : (
+              <View className="mt-8 self-stretch" style={{ gap: 10 }}>
+                {state === 'error' ? <Button label="Try again" size="lg" fullWidth onPress={handleRetry} /> : null}
+                <Button label="Close" size="lg" variant={state === 'error' ? 'ghost' : 'primary'} fullWidth onPress={handleClose} />
+              </View>
+            )}
+          </View>
+        ) : !authorizationUrl ? (
+          <View className="flex-1 items-center justify-center">
+            <ActivityIndicator size="large" color={colors.brand} />
+          </View>
         ) : (
-          renderWebView()
+          <View className="flex-1">
+            <WebView
+              ref={webViewRef}
+              source={{ uri: authorizationUrl }}
+              onLoadStart={() => setPaymentState((current) => (current === 'ready' || current === 'loading' ? 'loading' : current))}
+              onLoadEnd={() => setPaymentState((current) => (current === 'loading' ? 'ready' : current))}
+              onNavigationStateChange={handleNavigationStateChange}
+              onError={handleError}
+              onHttpError={handleHttpError}
+              javaScriptEnabled
+              domStorageEnabled
+              thirdPartyCookiesEnabled
+              sharedCookiesEnabled
+              cacheEnabled={false}
+            />
+            {paymentState === 'loading' || paymentState === 'processing' ? (
+              <View className="absolute inset-0 items-center justify-center bg-background/90">
+                <ActivityIndicator size="large" color={colors.brand} />
+                <Text variant="callout" tone="muted" className="mt-4">
+                  {paymentState === 'processing' ? 'Confirming your payment…' : 'Loading secure checkout…'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
         )}
 
-        {/* Only show footer when WebView is active */}
-        {!['success', 'pending', 'review', 'failed', 'error', 'cancelled'].includes(paymentState) && !externalSuccess && renderFooter()}
+        {!panel ? (
+          <View className="flex-row items-center justify-center border-t border-border px-4 py-3" style={{ gap: 6 }}>
+            <Lock size={12} color={colors.mutedForeground} />
+            <Text variant="caption" tone="muted">
+              Card details are handled by Paystack, not stored by Catcher
+            </Text>
+          </View>
+        ) : null}
       </SafeAreaView>
     </Modal>
   );
 };
+
+export default PaystackSheet;

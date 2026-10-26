@@ -39,3 +39,6 @@ yarn-error.*
 app-example
 
 .env
+# generated native projects (rebuilt by prebuild)
+/ios
+/android

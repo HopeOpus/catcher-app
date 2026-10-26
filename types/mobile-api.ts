@@ -419,3 +419,68 @@ export type WalletTransferResult = {
   recipientUserId: string;
   note: string | null;
 };
+
+export type StolenReportStatus = "Reported" | "UnderInvestigation" | "Resolved";
+
+export type StolenReportRecord = {
+  id: string;
+  user_id: string;
+  property_id: string;
+  property_name: string;
+  serial_number: string;
+  date_reported: string;
+  location: string;
+  description: string | null;
+  status: StolenReportStatus;
+  status_label: string;
+  evidence_urls: string[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type StolenReportCreatePayload = {
+  property_id: string;
+  location: string;
+  description?: string | null;
+  date_reported?: string | null;
+  evidence_urls?: string[];
+};
+
+export type BusinessMemberRole = "owner" | "admin" | "member" | "viewer";
+export type BusinessVerificationStatus = "unsubmitted" | "pending" | "verified" | "rejected";
+
+export const BUSINESS_ROLE_LABELS: Record<BusinessMemberRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+  viewer: "Viewer",
+};
+
+export const BUSINESS_VERIFICATION_LABELS: Record<BusinessVerificationStatus, string> = {
+  unsubmitted: "Documents needed",
+  pending: "Under review",
+  verified: "Verified",
+  rejected: "Rejected",
+};
+
+export type AccountContextResponse = {
+  personal: { name: string; email: string };
+  active:
+    | { kind: "personal" }
+    | {
+        kind: "business";
+        businessId: string;
+        name: string;
+        logoUrl: string | null;
+        role: BusinessMemberRole;
+        verificationStatus: BusinessVerificationStatus;
+        canManageMembers: boolean;
+      };
+  businesses: Array<{
+    businessId: string;
+    name: string;
+    logoUrl: string | null;
+    role: BusinessMemberRole;
+    verificationStatus: BusinessVerificationStatus;
+  }>;
+};

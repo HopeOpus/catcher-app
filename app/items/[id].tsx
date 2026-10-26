@@ -1,912 +1,315 @@
-import StackHeader from "@/components/header.stack";
-import { CATEGORIES } from "@/components/item/register/constants";
-import { uploadLocalImages } from "@/components/item/register/storage";
-import type { Img } from "@/components/item/register/types";
-import { useThemedColors } from "@/hooks/useThemedColors";
-import { getPropertyImageUrls, PROPERTY_STATUS_UI } from "@/lib/property-dto";
-import { useDeleteProperty, useGetProperty, useUpdateProperty } from "@/services/api-hooks";
-import type { PropertyStatus, PropertyType, PropertyWritePayload } from "@/types/mobile-api";
-import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
-import * as ImagePicker from "expo-image-picker";
-import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, useWindowDimensions, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
+import { CreditCard, PackageX, ReceiptText, ShieldAlert, Siren, Trash2 } from 'lucide-react-native';
+import { propertyTypeIcon } from '@/components/property/PropertyThumb';
 import {
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
+  Badge,
+  Banner,
+  Button,
+  Card,
+  DetailRow,
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ScrollBody,
+  SectionHeader,
+  Skeleton,
   Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  FadeInUp,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring
-} from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+} from '@/components/ui';
+import {
+  useDeleteProperty,
+  useGetBillingReceipts,
+  useGetProperty,
+  useGetPropertyCoverages,
+  useGetStolenReports,
+} from '@/services/api-hooks';
+import { getPropertyImageUrls } from '@/lib/property-dto';
+import { coverageStatusUi, propertyStatusUi, reportStatusUi } from '@/lib/status-ui';
+import { formatDate, formatNairaFromKobo } from '@/lib/utils';
+import { useThemedColors } from '@/hooks/useThemedColors';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+function Gallery({ urls, type }: { urls: string[]; type: string }) {
+  const { width } = useWindowDimensions();
+  const { colors } = useThemedColors();
+  const [index, setIndex] = useState(0);
+  const size = width - 40;
+  const Icon = propertyTypeIcon(type);
 
-// ============================================================================
-// STATUS CONFIGURATION
-// ============================================================================
-const PROPERTY_STATUSES: PropertyStatus[] = ["Active", "Stolen", "Flagged"];
-
-// ============================================================================
-// CATEGORY ICONS
-// ============================================================================
-const categoryIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
-  Electronics: "laptop-outline",
-  Jewelry: "diamond-outline",
-  Vehicle: "car-outline",
-  Document: "document-text-outline",
-  Other: "ellipsis-horizontal-outline",
-};
-
-// ============================================================================
-// PREMIUM INPUT FIELD
-// ============================================================================
-const PremiumInput: React.FC<{
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder?: string;
-  multiline?: boolean;
-  colors: any;
-  theme: string;
-  delay?: number;
-}> = ({
-  label,
-  icon,
-  value,
-  onChangeText,
-  placeholder,
-  multiline,
-  colors,
-  theme,
-  delay = 0,
-}) => {
-  const [isFocused, setIsFocused] = useState(false);
-
-  return (
-    <Animated.View
-      entering={FadeInDown.delay(delay).springify()}
-      className="mb-4"
-    >
-      <View className="flex-row items-center mb-2">
-        <Ionicons name={icon} size={14} color={colors.mutedForeground} />
-        <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
-          {label}
+  if (urls.length === 0) {
+    return (
+      <View className="items-center justify-center rounded-3xl bg-accent" style={{ height: size * 0.62 }}>
+        <Icon size={56} color={colors.brand} strokeWidth={1.5} />
+        <Text variant="footnote" tone="muted" className="mt-3">
+          No photos yet
         </Text>
       </View>
+    );
+  }
 
-      <View
-        className={`rounded-2xl overflow-hidden border ${
-          isFocused ? "border-primary/50" : "border-border/30"
-        }`}
-      >
-        <BlurView
-          intensity={theme === "dark" ? 20 : 40}
-          tint={theme === "dark" ? "dark" : "light"}
-          style={{ paddingHorizontal: 16, paddingVertical: multiline ? 14 : 0 }}
-        >
-          <TextInput
-            value={value}
-            onChangeText={onChangeText}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            placeholder={placeholder}
-            placeholderTextColor={colors.mutedForeground}
-            className={`text-foreground text-[15px] ${multiline ? "min-h-[100px]" : "h-12"}`}
-            multiline={multiline}
-            textAlignVertical={multiline ? "top" : "center"}
+  return (
+    <View>
+      <FlatList
+        data={urls}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        keyExtractor={(uri) => uri}
+        onMomentumScrollEnd={(event) => setIndex(Math.round(event.nativeEvent.contentOffset.x / size))}
+        style={{ borderRadius: 24, overflow: 'hidden' }}
+        renderItem={({ item }) => (
+          <Image
+            source={{ uri: item }}
+            style={{ width: size, height: size * 0.75 }}
+            contentFit="cover"
+            transition={200}
+            accessibilityLabel="Property photo"
           />
-        </BlurView>
-      </View>
-    </Animated.View>
-  );
-};
-
-// ============================================================================
-// CATEGORY CHIP
-// ============================================================================
-const CategoryChip: React.FC<{
-  category: string;
-  isSelected: boolean;
-  onPress: () => void;
-  index: number;
-}> = ({ category, isSelected, onPress, index }) => {
-  const scale = useSharedValue(1);
-
-  const handlePressIn = () => {
-    scale.value = withSpring(0.95);
-  };
-  const handlePressOut = () => {
-    scale.value = withSpring(1);
-  };
-
-  const chipStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  const icon = categoryIcons[category] || "ellipsis-horizontal-outline";
-
-  return (
-    <AnimatedPressable
-      entering={FadeInUp.delay(100 + index * 40).springify()}
-      style={chipStyle}
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      className="mr-2 mb-2"
-    >
-      {isSelected ? (
-        <LinearGradient
-          colors={["#6366f1", "#8b5cf6"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            paddingVertical: 10,
-            paddingHorizontal: 14,
-            borderRadius: 14,
-            flexDirection: "row",
-            alignItems: "center",
-          }}
-        >
-          <Ionicons name={icon} size={14} color="#ffffff" />
-          <Text className="text-[12px] font-semibold text-white ml-2">
-            {category}
-          </Text>
-        </LinearGradient>
-      ) : (
-        <View className="px-3.5 py-2.5 rounded-[14px] border border-border/40 flex-row items-center bg-muted/10">
-          <Ionicons name={icon} size={14} color="#9ca3af" />
-          <Text className="text-[12px] font-medium text-muted-foreground ml-2">
-            {category}
-          </Text>
+        )}
+      />
+      {urls.length > 1 ? (
+        <View className="absolute bottom-3 self-center flex-row rounded-full bg-black/45 px-2.5 py-1.5" style={{ gap: 5 }}>
+          {urls.map((uri, dot) => (
+            <View key={uri} className="h-1.5 rounded-full bg-white" style={{ width: dot === index ? 16 : 6, opacity: dot === index ? 1 : 0.55 }} />
+          ))}
         </View>
-      )}
-    </AnimatedPressable>
-  );
-};
-
-// ============================================================================
-// STATUS SELECTOR CARD
-// ============================================================================
-const StatusSelectorCard: React.FC<{
-  status: PropertyStatus;
-  isSelected: boolean;
-  onPress: () => void;
-  index: number;
-  theme: string;
-}> = ({ status, isSelected, onPress, index, theme }) => {
-  const config = PROPERTY_STATUS_UI[status];
-  const scale = useSharedValue(1);
-
-  const handlePressIn = () => {
-    scale.value = withSpring(0.97);
-  };
-  const handlePressOut = () => {
-    scale.value = withSpring(1);
-  };
-
-  const cardStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <AnimatedPressable
-      entering={FadeInUp.delay(150 + index * 60).springify()}
-      style={cardStyle}
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      className="flex-1"
-    >
-      {isSelected ? (
-        <LinearGradient
-          colors={config.gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            paddingVertical: 14,
-            paddingHorizontal: 12,
-            borderRadius: 16,
-            alignItems: "center",
-          }}
-        >
-          <Ionicons name={config.icon} size={22} color="#ffffff" />
-          <Text className="text-white font-semibold text-[12px] mt-2">
-            {config.label}
-          </Text>
-        </LinearGradient>
-      ) : (
-        <BlurView
-          intensity={theme === "dark" ? 20 : 40}
-          tint={theme === "dark" ? "dark" : "light"}
-          style={{
-            paddingVertical: 14,
-            paddingHorizontal: 12,
-            borderRadius: 16,
-            alignItems: "center",
-            borderWidth: 1,
-            borderColor: "rgba(128,128,128,0.2)",
-          }}
-        >
-          <Ionicons name={config.icon} size={22} color={config.color} />
-          <Text className="text-muted-foreground font-medium text-[12px] mt-2">
-            {config.label}
-          </Text>
-        </BlurView>
-      )}
-    </AnimatedPressable>
-  );
-};
-
-// ============================================================================
-// IMAGE GALLERY
-// ============================================================================
-const ImageGallery: React.FC<{
-  images: Img[];
-  onPickImages: () => void;
-  onRemoveImage: (id: string) => void;
-  onMakeCover: (id: string) => void;
-  theme: string;
-  colors: any;
-}> = ({ images, onPickImages, onRemoveImage, onMakeCover, theme, colors }) => (
-  <Animated.View entering={FadeInDown.delay(300).springify()}>
-    <View className="flex-row items-center justify-between mb-3">
-      <View className="flex-row items-center">
-        <Ionicons
-          name="images-outline"
-          size={14}
-          color={colors.mutedForeground}
-        />
-        <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
-          Photos
-        </Text>
-      </View>
-      <TouchableOpacity
-        onPress={onPickImages}
-        className="flex-row items-center px-3 py-1.5 rounded-lg bg-primary/10"
-      >
-        <Ionicons name="add" size={14} color={colors.primary} />
-        <Text className="text-[11px] font-medium text-primary ml-1">
-          Add Photos
-        </Text>
-      </TouchableOpacity>
+      ) : null}
     </View>
+  );
+}
 
-    {images.length > 0 ? (
-      <View className="flex-row flex-wrap -mx-1">
-        {images.map((img, index) => (
-          <Animated.View
-            key={img.id}
-            entering={FadeInUp.delay(index * 50).springify()}
-            className="w-1/3 p-1"
-          >
-            <View className="aspect-square rounded-xl overflow-hidden border border-border/30 bg-muted/30">
-              <Image
-                source={{ uri: img.uri }}
-                style={{ width: "100%", height: "100%" }}
-                resizeMode="cover"
-              />
-              {/* Cover badge */}
-              {index === 0 && (
-                <View className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-primary">
-                  <Text className="text-[8px] font-bold text-white">COVER</Text>
-                </View>
-              )}
-              {/* Action buttons */}
-              <View className="absolute bottom-1.5 right-1.5 flex-row gap-1">
-                {index !== 0 && (
-                  <TouchableOpacity
-                    onPress={() => onMakeCover(img.id)}
-                    className="w-6 h-6 rounded-full bg-black/60 items-center justify-center"
-                  >
-                    <Ionicons name="star" size={12} color="#ffffff" />
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  onPress={() => onRemoveImage(img.id)}
-                  className="w-6 h-6 rounded-full bg-red-500/80 items-center justify-center"
-                >
-                  <Ionicons name="close" size={12} color="#ffffff" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </Animated.View>
-        ))}
-      </View>
-    ) : (
-      <Pressable onPress={onPickImages} className="rounded-2xl overflow-hidden">
-        <LinearGradient
-          colors={
-            theme === "dark"
-              ? ["rgba(99, 102, 241, 0.15)", "rgba(139, 92, 246, 0.1)"]
-              : ["rgba(99, 102, 241, 0.1)", "rgba(139, 92, 246, 0.05)"]
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            paddingVertical: 28,
-            alignItems: "center",
-            borderRadius: 16,
-            borderWidth: 2,
-            borderStyle: "dashed",
-            borderColor: "rgba(99, 102, 241, 0.3)",
-          }}
-        >
-          <View className="w-12 h-12 rounded-full bg-primary/20 items-center justify-center mb-2">
-            <Ionicons
-              name="cloud-upload-outline"
-              size={24}
-              color={colors.primary}
-            />
-          </View>
-          <Text className="text-sm font-medium text-primary">Add Photos</Text>
-          <Text className="text-[11px] text-muted-foreground mt-1">
-            Tap to select images from gallery
-          </Text>
-        </LinearGradient>
-      </Pressable>
-    )}
-
-    {images.length > 0 && (
-      <Text className="text-[10px] text-muted-foreground text-center mt-2">
-        {images.length}/6 photos • Tap star to set as cover
-      </Text>
-    )}
-  </Animated.View>
-);
-
-// ============================================================================
-// SECTION CARD
-// ============================================================================
-const SectionCard: React.FC<{
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconColor: string;
-  children: React.ReactNode;
-  theme: string;
-  delay?: number;
-}> = ({ title, icon, iconColor, children, theme, delay = 0 }) => (
-  <Animated.View
-    entering={FadeInDown.delay(delay).springify()}
-    className="rounded-2xl overflow-hidden border border-border/30 mb-5"
-  >
-    <BlurView
-      intensity={theme === "dark" ? 20 : 40}
-      tint={theme === "dark" ? "dark" : "light"}
-      style={{ padding: 18 }}
-    >
-      <View className="flex-row items-center mb-4">
-        <View
-          className="w-8 h-8 rounded-lg items-center justify-center mr-3"
-          style={{ backgroundColor: `${iconColor}15` }}
-        >
-          <Ionicons name={icon} size={16} color={iconColor} />
-        </View>
-        <Text className="text-base font-semibold text-foreground">{title}</Text>
-      </View>
-      {children}
-    </BlurView>
-  </Animated.View>
-);
-
-// ============================================================================
-// SKELETON LOADER
-// ============================================================================
-const SkeletonLoader: React.FC<{ theme: string }> = ({ theme }) => (
-  <ScrollView contentContainerStyle={{ padding: 20 }}>
-    {/* Cover skeleton */}
-    <View className="h-52 w-full rounded-2xl bg-muted/50 mb-5" />
-
-    {/* Title skeleton */}
-    <View className="flex-row items-center justify-between mb-5">
-      <View className="h-8 w-2/3 rounded-lg bg-muted/50" />
-      <View className="h-10 w-20 rounded-lg bg-muted/40" />
-    </View>
-
-    {/* Section skeletons */}
-    {[1, 2, 3].map((i) => (
-      <View key={i} className="rounded-2xl border border-border/30 p-5 mb-5">
-        <View className="flex-row items-center mb-4">
-          <View className="w-8 h-8 rounded-lg bg-muted/50 mr-3" />
-          <View className="h-5 w-32 rounded bg-muted/50" />
-        </View>
-        <View className="gap-y-3">
-          <View className="h-12 rounded-xl bg-muted/40" />
-          <View className="h-12 rounded-xl bg-muted/30" />
-        </View>
-      </View>
-    ))}
-
-    {/* Save button skeleton */}
-    <View className="h-14 rounded-2xl bg-muted/50" />
-  </ScrollView>
-);
-
-// ============================================================================
-// NOT FOUND STATE
-// ============================================================================
-const NotFoundState: React.FC<{ colors: any }> = ({ colors }) => (
-  <Animated.View
-    entering={FadeIn.duration(300)}
-    className="flex-1 items-center justify-center px-6 py-12"
-  >
-    <View className="w-20 h-20 rounded-full bg-muted/30 items-center justify-center mb-5">
-      <Ionicons name="cube-outline" size={36} color={colors.mutedForeground} />
-    </View>
-    <Text className="text-lg font-semibold text-foreground mb-2">
-      Property not found
-    </Text>
-    <Text className="text-sm text-muted-foreground text-center mb-6">
-      This property may have been deleted or you don`t have access to view it.
-    </Text>
-    <TouchableOpacity
-      onPress={() => router.replace("/items")}
-      className="px-6 py-3 rounded-xl border border-border/60"
-    >
-      <Text className="text-sm font-medium text-foreground">Go to Items</Text>
-    </TouchableOpacity>
-  </Animated.View>
-);
-
-// ============================================================================
-// MAIN SCREEN
-// ============================================================================
-const ItemDetailScreen = () => {
+export default function PropertyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { theme, colors } = useThemedColors();
-  const { data, isLoading } = useGetProperty(id);
-  const item = data?.data;
-  const { mutate: updateProperty, isPending: saving } = useUpdateProperty();
-  const { mutate: removeProperty, isPending: deleting } = useDeleteProperty();
+  const propertyQuery = useGetProperty(id);
+  const coveragesQuery = useGetPropertyCoverages({ propertyId: id, limit: 20 });
+  const receiptsQuery = useGetBillingReceipts({ propertyId: id, limit: 5 });
+  const reportsQuery = useGetStolenReports({ propertyId: id });
+  const deleteProperty = useDeleteProperty();
 
-  const [name, setName] = useState(item?.name ?? "");
-  const [serial, setSerial] = useState(item?.serial_number ?? "");
-  const [category, setCategory] = useState<PropertyType>((item?.type ?? CATEGORIES[0]) as PropertyType);
-  const [status, setStatus] = useState<PropertyStatus>(item?.status ?? "Active");
-  const [description, setDescription] = useState(item?.description ?? "");
-  const [images, setImages] = useState<Img[]>([]);
+  const property = propertyQuery.data?.data;
+  const coverages = useMemo(() => coveragesQuery.data?.data ?? [], [coveragesQuery.data]);
+  const current = coverages.find((c) => c.status === 'active' || c.status === 'grace') ?? coverages.find((c) => c.status === 'scheduled');
+  const receipts = receiptsQuery.data?.data ?? [];
+  const reports = reportsQuery.data?.data ?? [];
+  const openReport = reports.find((report) => report.status !== 'Resolved');
 
-  React.useEffect(() => {
-    if (item) {
-      setName(item.name || "");
-      setSerial(item.serial_number || "");
-      setCategory((item.type || CATEGORIES[0]) as PropertyType);
-      setStatus(item.status || "Active");
-      setDescription(item.description || "");
-      const initial = getPropertyImageUrls(item).map(
-        (url: string) =>
-          ({ id: url, kind: "url", uri: url, base64: null }) as Img,
-      );
-      setImages(initial);
-    }
-  }, [item]);
-
-  const coverUrl = images.length ? images[0].uri : null;
-  const currentStatus = PROPERTY_STATUS_UI[status];
-
-  const pickImages = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission required", "Allow access to pick images.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsMultipleSelection: true,
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      base64: true,
-      quality: 0.8,
-      selectionLimit: 6 - images.length,
-    });
-    if (result.canceled) return;
-    const existingUris = new Set(images.map((i) => i.uri));
-    const picked: Img[] = result.assets
-      .filter((a) => a.uri && !existingUris.has(a.uri))
-      .map((a) => ({
-        id: a.assetId || a.uri,
-        kind: "file",
-        uri: a.uri,
-        filename: a.fileName,
-        base64: a.base64 ?? null,
-      }));
-    if (picked.length) setImages((prev) => [...prev, ...picked].slice(0, 6));
+  const refetch = () => {
+    propertyQuery.refetch();
+    coveragesQuery.refetch();
+    receiptsQuery.refetch();
+    reportsQuery.refetch();
   };
 
-  const removeImage = (id: string) =>
-    setImages((prev) => prev.filter((i) => i.id !== id));
-  const makeCover = (id: string) =>
-    setImages((prev) => {
-      const idx = prev.findIndex((i) => i.id === id);
-      if (idx <= 0) return prev;
-      const copy = [...prev];
-      const [itemImg] = copy.splice(idx, 1);
-      return [itemImg, ...copy];
-    });
-
-  const onSave = async () => {
-    if (!item) return;
-    try {
-      const processed = await uploadLocalImages(images);
-      setImages(processed);
-      const urls = processed.map((i) => i.uri);
-
-      const payload: PropertyWritePayload = {
-        name: name.trim(),
-        serial_number: serial.trim(),
-        type: category,
-        status,
-        description: description.trim() || null,
-        photo_urls: urls,
-        photo_url: urls[0] || null,
-      };
-      updateProperty(
-        { id: item.id, data: payload },
+  const confirmDelete = () => {
+    if (!property) return;
+    Alert.alert(
+      `Delete ${property.name}?`,
+      'Its ownership record, photos and plan history are removed from Catcher. This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
         {
-          onSuccess: (resp) => {
-            if (resp.error) {
-              Alert.alert(
-                "Update failed",
-                resp.message || "Could not update property",
-              );
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const result = await deleteProperty.mutateAsync(property.id);
+            if (result.error) {
+              Alert.alert("Couldn't delete property", result.message);
               return;
             }
-            Alert.alert("Success", "Your property has been updated successfully.");
-          },
-          onError: (e) =>
-            Alert.alert(
-              "Update failed",
-              e instanceof Error ? e.message : "Could not update property",
-            ),
-        },
-      );
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Image upload failed";
-      Alert.alert("Upload Failed", msg);
-    }
-  };
-
-  const onDelete = () => {
-    if (!item) return;
-    Alert.alert(
-      "Delete Property",
-      "This action cannot be undone. Are you sure you want to delete this property?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            removeProperty(item.id, {
-              onSuccess: (resp) => {
-                if (resp.error) {
-                  Alert.alert(
-                    "Delete failed",
-                    resp.message || "Unable to delete",
-                  );
-                  return;
-                }
-                router.replace("/items");
-              },
-              onError: (e) =>
-                Alert.alert(
-                  "Delete failed",
-                  e instanceof Error ? e.message : "Unable to delete",
-                ),
-            });
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            router.back();
           },
         },
-      ],
+      ]
     );
   };
 
+  if (propertyQuery.isLoading) {
+    return (
+      <ScrollBody>
+        <Skeleton height={240} radius={24} className="mt-2" />
+        <Skeleton width="60%" height={26} className="mt-5" />
+        <Skeleton width="40%" height={14} className="mt-3" />
+      </ScrollBody>
+    );
+  }
+
+  if (!property) {
+    return (
+      <ScrollBody>
+        <EmptyState
+          className="mt-6"
+          icon={PackageX}
+          title="Property not found"
+          message="It may have been deleted, archived, or belong to a different account."
+          actionLabel="Back to properties"
+          onAction={() => router.back()}
+        />
+      </ScrollBody>
+    );
+  }
+
+  const status = propertyStatusUi(property.status);
+  const plan = current ? coverageStatusUi(current.status) : null;
+  const isStolen = property.status === 'Stolen';
+
   return (
-    <SafeAreaView
-      className={`flex-1 ${theme} bg-background`}
-      edges={["bottom"]}
-    >
-      <StackHeader title={name || "Property Details"} />
-
-      {isLoading ? (
-        <SkeletonLoader theme={theme} />
-      ) : !item ? (
-        <NotFoundState colors={colors} />
-      ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
-        >
-          {/* Hero Cover Image */}
-          <Animated.View
-            entering={FadeIn.duration(300)}
-            className="h-52 w-full rounded-2xl overflow-hidden border border-border/30 bg-muted/30 mb-5 mt-2"
-          >
-            {coverUrl ? (
-              <Image
-                source={{ uri: coverUrl }}
-                style={{ width: "100%", height: "100%" }}
-                resizeMode="cover"
-              />
-            ) : (
-              <View className="flex-1 items-center justify-center">
-                <Ionicons
-                  name="image-outline"
-                  size={40}
-                  color={colors.mutedForeground}
-                />
-                <Text className="text-xs text-muted-foreground mt-2">
-                  No cover image
-                </Text>
-              </View>
-            )}
-            {/* Status badge overlay */}
-            <View className="absolute top-3 left-3">
-              <View
-                className={`flex-row items-center px-3 py-1.5 rounded-full ${currentStatus.bgClassName} border ${currentStatus.borderClassName}`}
-                style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
-              >
-                <Ionicons
-                  name={currentStatus.icon}
-                  size={12}
-                  color={currentStatus.color}
-                />
-                <Text
-                  className="text-[10px] font-semibold ml-1.5"
-                  style={{ color: currentStatus.color }}
-                >
-                  {currentStatus.label}
-                </Text>
-              </View>
-            </View>
-            {/* Change cover button */}
-            <TouchableOpacity
-              onPress={pickImages}
-              className="absolute bottom-3 right-3 px-3 py-2 rounded-xl bg-black/50"
-            >
-              <View className="flex-row items-center">
-                <Ionicons name="camera" size={14} color="#ffffff" />
-                <Text className="text-[11px] font-medium text-white ml-1.5">
-                  Change Cover
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </Animated.View>
-
-          {/* Title & Delete */}
-          <Animated.View
-            entering={FadeInDown.delay(100).springify()}
-            className="flex-row items-center justify-between mb-5"
-          >
-            <View className="flex-1 mr-4">
-              <Text
-                className="text-2xl font-bold text-foreground"
-                numberOfLines={2}
-              >
-                {name}
+    <>
+      <Stack.Screen
+        options={{
+          title: property.name,
+          headerRight: () => (
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.push(`/items/edit/${property.id}`)}>
+              <Text variant="callout" tone="brand" className="font-semibold">
+                Edit
               </Text>
-              <Text className="text-xs text-muted-foreground mt-1">
-                {serial}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onDelete}
-              disabled={deleting}
-              className="px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30"
-            >
-              <View className="flex-row items-center">
-                <Ionicons name="trash-outline" size={14} color="#ef4444" />
-                <Text className="text-[11px] font-semibold text-red-500 ml-1.5">
-                  {deleting ? "Deleting..." : "Delete"}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </Animated.View>
-
-          {/* Basic Information */}
-          <SectionCard
-            title="Basic Information"
-            icon="cube-outline"
-            iconColor="#6366f1"
-            theme={theme}
-            delay={150}
-          >
-            <PremiumInput
-              label="Item Name"
-              icon="text-outline"
-              value={name}
-              onChangeText={setName}
-              placeholder="e.g., MacBook Pro 14"
-              colors={colors}
-              theme={theme}
-            />
-            <PremiumInput
-              label="Serial Number"
-              icon="barcode-outline"
-              value={serial}
-              onChangeText={(t) =>
-                setSerial(t.replace(/\s+/g, "").toUpperCase().slice(0, 40))
-              }
-              placeholder="XXXX-YYYY-ZZZZ"
-              colors={colors}
-              theme={theme}
-            />
-          </SectionCard>
-
-          {/* Classification */}
-          <SectionCard
-            title="Classification"
-            icon="grid-outline"
-            iconColor="#8b5cf6"
-            theme={theme}
-            delay={200}
-          >
-            <View className="mb-4">
-              <View className="flex-row items-center mb-3">
-                <Ionicons
-                  name="folder-outline"
-                  size={14}
-                  color={colors.mutedForeground}
-                />
-                <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
-                  Type
-                </Text>
-              </View>
-              <View className="flex-row flex-wrap">
-                {CATEGORIES.map((c, index) => (
-                  <CategoryChip
-                    key={c}
-                    category={c}
-                    isSelected={category === c}
-                    onPress={() => setCategory(c as PropertyType)}
-                    index={index}
-                  />
-                ))}
-              </View>
-            </View>
-
-            <View>
-              <View className="flex-row items-center mb-3">
-                <Ionicons
-                  name="shield-outline"
-                  size={14}
-                  color={colors.mutedForeground}
-                />
-                <Text className="text-xs font-medium text-muted-foreground ml-2 uppercase tracking-wide">
-                  Status
-                </Text>
-              </View>
-              <View className="flex-row gap-2">
-                {PROPERTY_STATUSES.map((s, index) => (
-                  <StatusSelectorCard
-                    key={s}
-                    status={s}
-                    isSelected={status === s}
-                    onPress={() => setStatus(s)}
-                    index={index}
-                    theme={theme}
-                  />
-                ))}
-              </View>
-            </View>
-          </SectionCard>
-
-          {/* Media */}
-          <SectionCard
-            title="Media"
-            icon="images-outline"
-            iconColor="#3b82f6"
-            theme={theme}
-            delay={250}
-          >
-            <ImageGallery
-              images={images}
-              onPickImages={pickImages}
-              onRemoveImage={removeImage}
-              onMakeCover={makeCover}
-              theme={theme}
-              colors={colors}
-            />
-          </SectionCard>
-
-          {/* Description */}
-          <SectionCard
-            title="Description"
-            icon="document-text-outline"
-            iconColor="#10b981"
-            theme={theme}
-            delay={300}
-          >
-            <PremiumInput
-              label="Additional Details"
-              icon="create-outline"
-              value={description}
-              onChangeText={setDescription}
-              placeholder="Add any helpful details for identification..."
-              multiline
-              colors={colors}
-              theme={theme}
-            />
-          </SectionCard>
-
-          {/* Save Button */}
-          <Animated.View entering={FadeInUp.delay(350).springify()}>
-            <Pressable
-              onPress={onSave}
-              disabled={saving || isLoading}
-              className="overflow-hidden rounded-2xl"
-            >
-              <LinearGradient
-                colors={
-                  saving || isLoading
-                    ? ["#4b5563", "#6b7280"]
-                    : ["#6366f1", "#8b5cf6"]
-                }
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={{
-                  height: 56,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 16,
-                }}
-              >
-                {saving ? (
-                  <>
-                    <View className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                    <Text className="text-white font-semibold text-base ml-3">
-                      Saving...
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={20}
-                      color="#ffffff"
-                    />
-                    <Text className="text-white font-semibold text-base ml-2">
-                      Save Changes
-                    </Text>
-                  </>
-                )}
-              </LinearGradient>
             </Pressable>
-          </Animated.View>
+          ),
+        }}
+      />
+      <ScrollBody refreshing={propertyQuery.isRefetching} onRefresh={refetch}>
+        <View className="mt-2">
+          <Gallery urls={getPropertyImageUrls(property)} type={property.type} />
+        </View>
 
-          {/* Last Updated */}
-          {item.updated_at && (
-            <Animated.View
-              entering={FadeIn.delay(400)}
-              className="mt-4 items-center"
-            >
-              <Text className="text-[10px] text-muted-foreground">
-                Last updated:{" "}
-                {new Date(item.updated_at).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </Text>
-            </Animated.View>
-          )}
-        </ScrollView>
-      )}
-    </SafeAreaView>
+        <View className="mt-5 flex-row flex-wrap" style={{ gap: 6 }}>
+          <Badge label={status.label} tone={status.tone} icon={status.icon} />
+          {plan && current ? <Badge label={`${current.planName} · ${plan.label}`} tone={plan.tone} /> : <Badge label="No active plan" tone="neutral" />}
+        </View>
+        <Text variant="title" className="mt-3" accessibilityRole="header">
+          {property.name}
+        </Text>
+        <Text variant="callout" tone="muted" className="mt-1" selectable>
+          {property.type} · Serial {property.serial_number}
+        </Text>
+
+        {isStolen ? (
+          <Banner
+            className="mt-5"
+            tone="destructive"
+            icon={ShieldAlert}
+            title="Reported stolen"
+            message={
+              openReport
+                ? `Reported ${formatDate(openReport.date_reported)} near ${openReport.location}. Buyers who search this serial see the warning.`
+                : 'Buyers who search this serial number see a theft warning.'
+            }
+          />
+        ) : null}
+
+        <View className="mt-5" style={{ gap: 10 }}>
+          <Button
+            label={current ? 'Manage property plan' : 'Choose a plan'}
+            icon={CreditCard}
+            size="lg"
+            fullWidth
+            onPress={() =>
+              current
+                ? router.push(`/items/coverage/${current.id}`)
+                : router.push({ pathname: '/wallet/subscriptions', params: { property: property.id } })
+            }
+          />
+          {!isStolen ? (
+            <Button
+              label="Report stolen"
+              icon={Siren}
+              variant="destructive-soft"
+              size="lg"
+              fullWidth
+              onPress={() => router.push({ pathname: '/reports/new', params: { propertyId: property.id } })}
+            />
+          ) : null}
+        </View>
+
+        <SectionHeader title="Details" />
+        <Card padded={false}>
+          <DetailRow label="Serial number" value={property.serial_number} mono />
+          <View className="mx-4 h-px bg-border" />
+          <DetailRow label="Type" value={property.type} />
+          <View className="mx-4 h-px bg-border" />
+          <DetailRow label="Registered" value={formatDate(property.date_registered)} />
+          {current ? (
+            <>
+              <View className="mx-4 h-px bg-border" />
+              <DetailRow
+                label={current.status === 'grace' ? 'Grace ends' : 'Plan renews'}
+                value={formatDate(current.status === 'grace' ? current.graceEndsAt : current.expiresAt, 'No expiry')}
+              />
+            </>
+          ) : null}
+        </Card>
+        {property.description ? (
+          <Card className="mt-3">
+            <Text variant="footnote" tone="muted" className="mb-1 font-semibold">
+              Description
+            </Text>
+            <Text variant="callout" selectable>
+              {property.description}
+            </Text>
+          </Card>
+        ) : null}
+
+        <SectionHeader title="Payment history" />
+        {receiptsQuery.isLoading ? (
+          <Skeleton height={64} radius={16} />
+        ) : receipts.length === 0 ? (
+          <Card>
+            <Text variant="callout" tone="muted">
+              No payments yet for this property.
+            </Text>
+          </Card>
+        ) : (
+          <ListGroup className="mb-0">
+            {receipts.map((receipt) => (
+              <ListRow
+                key={receipt.id}
+                icon={ReceiptText}
+                title={`${receipt.planName} · ${formatNairaFromKobo(receipt.amountKobo)}`}
+                subtitle={`${formatDate(receipt.issuedAt)} · ${receipt.receiptNumber}`}
+                onPress={() => router.push(`/items/receipts/${receipt.receiptNumber}`)}
+              />
+            ))}
+          </ListGroup>
+        )}
+
+        <SectionHeader title="Stolen report history" />
+        {reports.length === 0 ? (
+          <Card>
+            <Text variant="callout" tone="muted">
+              No theft reports filed for this property.
+            </Text>
+          </Card>
+        ) : (
+          <ListGroup className="mb-0">
+            {reports.map((report) => {
+              const reportStatus = reportStatusUi(report.status, report.status_label);
+              return (
+                <ListRow
+                  key={report.id}
+                  icon={Siren}
+                  iconTone="destructive"
+                  title={report.location}
+                  subtitle={`Reported ${formatDate(report.date_reported)}`}
+                  trailing={<Badge label={reportStatus.label} tone={reportStatus.tone} />}
+                />
+              );
+            })}
+          </ListGroup>
+        )}
+
+        <View className="mt-10">
+          <Button
+            label="Delete property"
+            icon={Trash2}
+            variant="destructive-ghost"
+            fullWidth
+            loading={deleteProperty.isPending}
+            onPress={confirmDelete}
+          />
+        </View>
+      </ScrollBody>
+    </>
   );
-};
-
-export default ItemDetailScreen;
+}

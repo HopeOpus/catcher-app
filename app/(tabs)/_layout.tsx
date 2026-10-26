@@ -1,85 +1,45 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
-import { View, Pressable, Text, Platform } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { House, Package, Search, Siren, UserRound, type LucideIcon } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { useThemedColors } from '@/hooks/useThemedColors';
-import '@/globals.css';
 
-const CustomTabBar = ({ state, descriptors, navigation }: any) => {
-	const insets = useSafeAreaInsets();
-	const { colors, theme } = useThemedColors();
-	return (
-		<View
-			style={{ paddingBottom: insets.bottom ? insets.bottom - 4 : 8 }}
-			className={`${theme} flex-row items-center justify-between px-6 pt-3 bg-background border-none shadow-none`}
-		>
-			{state.routes.map((route: any, index: number) => {
-				const { options } = descriptors[route.key];
-				const label =
-					options.tabBarLabel !== undefined
-						? options.tabBarLabel
-						: options.title !== undefined
-						? options.title
-						: route.name;
-
-				const isFocused = state.index === index;
-
-				const onPress = () => {
-					const event = navigation.emit({
-						type: 'tabPress',
-						target: route.key,
-						canPreventDefault: true,
-					});
-					if (!isFocused && !event.defaultPrevented) {
-						navigation.navigate(route.name);
-					}
-				};
-
-				if (route.name === 'create') {
-					return (
-						<View key={route.key} className="flex-1 items-center" style={{ transform: [{ translateY: Platform.OS === 'ios' ? -18 : -14 }] }}>
-							<Pressable
-								accessibilityRole="button"
-								onPress={onPress}
-								className={`w-16 h-16 rounded-full justify-center items-center shadow-lg bg-primary border border-border/40 ${isFocused ? 'scale-105' : 'scale-100'}`}
-								style={{ shadowColor: colors.primary }}
-							>
-								<Ionicons name="add" size={34} color={colors.primaryForeground} />
-							</Pressable>
-						</View>
-					);
-				}
-
-				const iconName = route.name === 'home' ? (isFocused ? 'home' : 'home-outline') : route.name === 'search' ? (isFocused ? 'search' : 'search-outline') : 'ellipse';
-
-				return (
-					<Pressable
-						key={route.key}
-						onPress={onPress}
-						accessibilityRole="button"
-						accessibilityLabel={label}
-						className="flex-1 items-center"
-					>
-						<Ionicons name={iconName as any} size={24} color={isFocused ? colors.primary : colors.mutedForeground} />
-						<Text className={`text-[11px] mt-1 ${isFocused ? 'text-foreground font-medium' : 'text-muted-foreground'}`}>{label === 'home' ? 'Home' : label === 'search' ? 'Search' : label}</Text>
-					</Pressable>
-				);
-			})}
-		</View>
-	);
-};
-
-export default function TabsLayout() {
-	return (
-		<Tabs
-			screenOptions={{ headerShown: false }}
-			tabBar={(props) => <CustomTabBar {...props} />}
-		>
-			<Tabs.Screen name="home" options={{ title: 'home' }} />
-			<Tabs.Screen name="create" options={{ title: 'create' }} />
-			<Tabs.Screen name="search" options={{ title: 'search' }} />
-		</Tabs>
-	);
+function tabIcon(Icon: LucideIcon) {
+  return function TabIcon({ color, focused }: { color: string; focused: boolean }) {
+    return <Icon size={24} color={color} strokeWidth={focused ? 2.3 : 1.9} />;
+  };
 }
 
+export default function TabsLayout() {
+  const { colors } = useThemedColors();
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.mutedForeground,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+          borderTopWidth: 1,
+          ...(Platform.OS === 'android' ? { height: 64, paddingBottom: 8, paddingTop: 6 } : null),
+        },
+        sceneStyle: { backgroundColor: colors.background },
+      }}
+      screenListeners={{
+        tabPress: () => {
+          Haptics.selectionAsync().catch(() => {});
+        },
+      }}
+    >
+      <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: tabIcon(House) }} />
+      <Tabs.Screen name="properties" options={{ title: 'Properties', tabBarIcon: tabIcon(Package) }} />
+      <Tabs.Screen name="registry" options={{ title: 'Registry', tabBarIcon: tabIcon(Search) }} />
+      <Tabs.Screen name="reports" options={{ title: 'Reports', tabBarIcon: tabIcon(Siren) }} />
+      <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: tabIcon(UserRound) }} />
+    </Tabs>
+  );
+}

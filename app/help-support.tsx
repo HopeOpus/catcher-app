@@ -1,316 +1,91 @@
-import { useThemedColors } from "@/hooks/useThemedColors";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
-import React from "react";
-import {
-  Alert,
-  Linking,
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React from 'react';
+import { Alert, Linking, View } from 'react-native';
+import { Globe, Mail, MessageCircle } from 'lucide-react-native';
+import { Disclosure } from '@/components/ui/disclosure';
+import { Card, ListGroup, ListRow, ScrollBody, SectionHeader, Text } from '@/components/ui';
+import { buildSupportMailto, SUPPORT_EMAIL } from '@/lib/support';
+import { PROPERTY_GRACE_DAYS_LABEL, planPriceSummary } from '@/lib/plan-copy';
+import { WEB_BASE_URL, openWebPage } from '@/lib/web-links';
 
-const SUPPORT_EMAIL = "support@catcher.com.ng";
-const WHATSAPP_NUMBER = "09135819955";
-const WEBSITE_URL = "https://www.catcher.com.ng";
+const WHATSAPP_NUMBER = '2349135819955';
 
-const HelpSupportScreen = () => {
-  const { theme, colors } = useThemedColors();
+const FAQS: { q: string; a: string }[] = [
+  {
+    q: 'How do I register a property?',
+    a: 'Tap Register a property on Home or the + on the Properties tab. Choose the type, enter the name and exact serial number, add photos, then pick a plan.',
+  },
+  {
+    q: 'How do I check an item before buying?',
+    a: 'Open the Registry tab and search the serial number, IMEI or VIN. The record shows whether it has been reported stolen and who it is registered to.',
+  },
+  {
+    q: 'How much does it cost?',
+    a: `${planPriceSummary()} Each property has its own plan.`,
+  },
+  {
+    q: 'What happens when a plan ends?',
+    a: `There is a ${PROPERTY_GRACE_DAYS_LABEL} grace period. If you don't renew in that time, the property is archived and leaves the registry until you renew with a paid plan.`,
+  },
+  {
+    q: 'What should I do if something is stolen?',
+    a: 'Open the Reports tab and file a stolen report with where it happened. The property is marked stolen in the registry straight away, so anyone who searches its serial is warned.',
+  },
+  {
+    q: 'Can I transfer ownership?',
+    a: "Yes. Contact support with proof of the sale or transfer and we'll help update the ownership record.",
+  },
+];
 
-  const openEmail = async () => {
-    try {
-      const url = `mailto:${SUPPORT_EMAIL}?subject=Support%20Request&body=Hi%20Catcher%20Support%2C%0A%0A`;
-      const canOpen = await Linking.canOpenURL(url);
-      if (canOpen) {
-        await Linking.openURL(url);
-      } else {
-        Alert.alert(
-          "Email Not Available",
-          `Please email us at ${SUPPORT_EMAIL}`,
-        );
-      }
-    } catch {
-      Alert.alert("Error", "Unable to open email client");
-    }
-  };
+async function open(url: string, fallback?: string) {
+  try {
+    if (await Linking.canOpenURL(url)) return Linking.openURL(url);
+    if (fallback) return Linking.openURL(fallback);
+    throw new Error('unavailable');
+  } catch {
+    Alert.alert("Couldn't open that", 'Try again, or reach us another way below.');
+  }
+}
 
-  const openWhatsApp = async () => {
-    try {
-      // Format number for WhatsApp (remove leading 0, add country code)
-      const formattedNumber = "234" + WHATSAPP_NUMBER.slice(1);
-      const url = `whatsapp://send?phone=${formattedNumber}&text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
-      const canOpen = await Linking.canOpenURL(url);
-      if (canOpen) {
-        await Linking.openURL(url);
-      } else {
-        // Try web WhatsApp
-        const webUrl = `https://wa.me/${formattedNumber}?text=Hello%2C%20I%20need%20help%20with%20Catcher%20app`;
-        await Linking.openURL(webUrl);
-      }
-    } catch {
-      Alert.alert(
-        "WhatsApp Not Available",
-        `Please message us on WhatsApp: ${WHATSAPP_NUMBER}`,
-      );
-    }
-  };
-
-  const openWebsite = async () => {
-    try {
-      await Linking.openURL(WEBSITE_URL);
-    } catch {
-      Alert.alert("Error", "Unable to open website");
-    }
-  };
-
-  const ContactCard = ({
-    icon,
-    iconColor,
-    title,
-    subtitle,
-    value,
-    onPress,
-    delay = 0,
-  }: {
-    icon: keyof typeof Ionicons.glyphMap;
-    iconColor: string;
-    title: string;
-    subtitle: string;
-    value: string;
-    onPress: () => void;
-    delay?: number;
-  }) => (
-    <Animated.View entering={FadeInDown.delay(delay).springify()}>
-      <TouchableOpacity
-        onPress={onPress}
-        activeOpacity={0.7}
-        className="rounded-2xl border border-border/40 bg-card/80 p-5 mb-4"
-      >
-        <View className="flex-row items-center">
-          <View
-            className="w-12 h-12 rounded-xl items-center justify-center mr-4"
-            style={{ backgroundColor: `${iconColor}15` }}
-          >
-            <Ionicons name={icon} size={24} color={iconColor} />
-          </View>
-          <View className="flex-1">
-            <Text className="text-base font-semibold text-foreground">
-              {title}
-            </Text>
-            <Text className="text-xs text-muted-foreground mt-0.5">
-              {subtitle}
-            </Text>
-            <Text className="text-sm font-medium text-primary mt-1">
-              {value}
-            </Text>
-          </View>
-          <Ionicons
-            name="chevron-forward"
-            size={20}
-            color={colors.mutedForeground}
-          />
-        </View>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-
+export default function HelpSupportScreen() {
   return (
-    <SafeAreaView className={`flex-1 ${theme} bg-background`}>
-      {/* Header */}
-      <Animated.View
-        entering={FadeIn.delay(100)}
-        className="flex-row items-center px-6 py-4 border-b border-border/30"
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          className="w-10 h-10 rounded-full bg-muted/30 items-center justify-center mr-4"
-        >
-          <Ionicons name="arrow-back" size={20} color={colors.foreground} />
-        </TouchableOpacity>
-        <Text className="text-xl font-semibold text-foreground">
-          Help & Support
-        </Text>
-      </Animated.View>
+    <ScrollBody>
+      <Text variant="callout" tone="muted" className="mb-5 mt-2">
+        We're here to help with registrations, payments, reports and your account.
+      </Text>
 
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-        <View className="px-6 py-6">
-          {/* Hero Section */}
-          <Animated.View
-            entering={FadeInDown.delay(200).springify()}
-            className="mb-8 overflow-hidden rounded-3xl"
-          >
-            <LinearGradient
-              colors={
-                theme === "dark"
-                  ? ["rgba(99, 102, 241, 0.15)", "rgba(139, 92, 246, 0.1)"]
-                  : ["rgba(99, 102, 241, 0.1)", "rgba(139, 92, 246, 0.05)"]
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              className="p-6"
-              style={{ padding: 24 }}
-            >
-              <View className="items-center">
-                <View className="w-16 h-16 rounded-full bg-primary/20 items-center justify-center mb-4">
-                  <Ionicons
-                    name="headset-outline"
-                    size={32}
-                    color={colors.primary}
-                  />
-                </View>
-                <Text className="text-xl font-bold text-foreground text-center mb-2">
-                  We`re Here to Help
-                </Text>
-                <Text className="text-sm text-muted-foreground text-center leading-5">
-                  Have questions or need assistance? Our support team is ready
-                  to help you.
-                </Text>
-              </View>
-            </LinearGradient>
-          </Animated.View>
-
-          {/* Contact Options */}
-          <Animated.View entering={FadeIn.delay(300)}>
-            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Contact Us
-            </Text>
-          </Animated.View>
-
-          <ContactCard
-            icon="mail-outline"
-            iconColor="#6366f1"
-            title="Email Support"
-            subtitle="Get help via email"
-            value={SUPPORT_EMAIL}
-            onPress={openEmail}
-            delay={350}
-          />
-
-          <ContactCard
-            icon="logo-whatsapp"
-            iconColor="#25D366"
-            title="WhatsApp"
-            subtitle="Chat with us directly"
-            value={WHATSAPP_NUMBER}
-            onPress={openWhatsApp}
-            delay={400}
-          />
-
-          <ContactCard
-            icon="globe-outline"
-            iconColor="#3b82f6"
-            title="Website"
-            subtitle="Visit our website"
-            value="www.catcher.com.ng"
-            onPress={openWebsite}
-            delay={450}
-          />
-
-          {/* FAQ Section */}
-          <Animated.View entering={FadeIn.delay(500)} className="mt-6">
-            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">
-              Quick Help
-            </Text>
-          </Animated.View>
-
-          <Animated.View
-            entering={FadeInDown.delay(550).springify()}
-            className="rounded-2xl border border-border/40 bg-card/80 overflow-hidden"
-          >
-            <FAQItem
-              question="How do I register an item?"
-              answer="Tap the + button on the home screen, fill in the item details including serial number, and complete the payment to register your item."
-            />
-            <View className="h-px bg-border/30" />
-            <FAQItem
-              question="How do I verify an item?"
-              answer="Go to the Search tab, enter the serial number or item name, and view the ownership details and status."
-            />
-            <View className="h-px bg-border/30" />
-            <FAQItem
-              question="What is the registration fee?"
-              answer="The registration fee is ₦5,000 per item. This helps maintain the secure registry and supports our operations."
-            />
-            <View className="h-px bg-border/30" />
-            <FAQItem
-              question="Can I transfer ownership?"
-              answer="Yes! Contact our support team with proof of sale/transfer, and we'll help update the ownership records."
-            />
-          </Animated.View>
-
-          {/* Response Time Note */}
-          <Animated.View
-            entering={FadeInDown.delay(600).springify()}
-            className="mt-6 rounded-xl bg-muted/20 border border-border/30 p-4 flex-row"
-          >
-            <Ionicons
-              name="time-outline"
-              size={20}
-              color={colors.mutedForeground}
-            />
-            <View className="ml-3 flex-1">
-              <Text className="text-sm font-medium text-foreground">
-                Response Time
-              </Text>
-              <Text className="text-xs text-muted-foreground mt-1">
-                We typically respond within 24 hours during business days. For
-                urgent matters, use WhatsApp for faster response.
-              </Text>
-            </View>
-          </Animated.View>
-
-          {/* App Version */}
-          <Animated.View
-            entering={FadeIn.delay(700)}
-            className="mt-8 items-center"
-          >
-            <Text className="text-xs text-muted-foreground">
-              Catcher App v1.0.0
-            </Text>
-          </Animated.View>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
-  );
-};
-
-const FAQItem = ({
-  question,
-  answer,
-}: {
-  question: string;
-  answer: string;
-}) => {
-  const [expanded, setExpanded] = React.useState(false);
-  const { colors } = useThemedColors();
-
-  return (
-    <TouchableOpacity
-      onPress={() => setExpanded(!expanded)}
-      activeOpacity={0.7}
-      className="p-4"
-    >
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-medium text-foreground flex-1 pr-4">
-          {question}
-        </Text>
-        <Ionicons
-          name={expanded ? "chevron-up" : "chevron-down"}
-          size={18}
-          color={colors.mutedForeground}
+      <ListGroup title="Contact us">
+        <ListRow
+          icon={Mail}
+          title="Email support"
+          subtitle={SUPPORT_EMAIL}
+          onPress={() => open(buildSupportMailto({ subject: 'Support request', body: 'Hi Catcher support,\n\n' }))}
         />
-      </View>
-      {expanded && (
-        <Text className="text-xs text-muted-foreground mt-2 leading-5">
-          {answer}
-        </Text>
-      )}
-    </TouchableOpacity>
-  );
-};
+        <ListRow
+          icon={MessageCircle}
+          iconTone="success"
+          title="Chat on WhatsApp"
+          subtitle="Message our support team"
+          onPress={() =>
+            open(
+              `whatsapp://send?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent('Hello, I need help with the Catcher app')}`,
+              `https://wa.me/${WHATSAPP_NUMBER}`
+            )
+          }
+        />
+        <ListRow icon={Globe} title="Visit the website" subtitle={WEB_BASE_URL.replace(/^https?:\/\//, '')} onPress={() => openWebPage('/')} />
+      </ListGroup>
 
-export default HelpSupportScreen;
+      <SectionHeader title="Common questions" className="mt-2" />
+      <Card padded={false}>
+        {FAQS.map((faq, index) => (
+          <Disclosure key={faq.q} title={faq.q} first={index === 0}>
+            <Text variant="callout" tone="muted">
+              {faq.a}
+            </Text>
+          </Disclosure>
+        ))}
+      </Card>
+      <View className="h-4" />
+    </ScrollBody>
+  );
+}

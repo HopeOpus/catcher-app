@@ -28,6 +28,10 @@ import {
   WalletTransactionType,
   WalletTransferPayload,
   WalletTransferResult,
+  AccountContextResponse,
+  StolenReportCreatePayload,
+  StolenReportRecord,
+  PropertyPlanCode,
 } from "@/types/mobile-api";
 
 function getErrorMessage(error: any) {
@@ -712,5 +716,76 @@ export const deleteAccount = async (
     };
   } catch (error: any) {
     return buildResponseError(error);
+  }
+};
+
+export const getStolenReports = async (params?: {
+  propertyId?: string;
+}): Promise<Response<StolenReportRecord[]>> => {
+  try {
+    const { data } = await sharedBackend.get<StolenReportRecord[]>("/stolen-reports", {
+      params: params?.propertyId ? { propertyId: params.propertyId } : undefined,
+    });
+
+    return {
+      data: Array.isArray(data) ? data : [],
+      error: null,
+      status: 200,
+      message: "Stolen reports fetched successfully.",
+    };
+  } catch (error: any) {
+    return buildResponseError<StolenReportRecord[]>(error, []);
+  }
+};
+
+export const createStolenReport = async (
+  payload: StolenReportCreatePayload,
+): Promise<Response<StolenReportRecord>> => {
+  try {
+    const { data } = await sharedBackend.post<StolenReportRecord>("/stolen-reports", payload);
+
+    return {
+      data,
+      error: null,
+      status: 201,
+      message: "Stolen report filed.",
+    };
+  } catch (error: any) {
+    return buildResponseError<StolenReportRecord>(error);
+  }
+};
+
+export const getAccountContext = async (): Promise<Response<AccountContextResponse>> => {
+  try {
+    const { data } = await sharedBackend.get<AccountContextResponse>("/account-context");
+
+    return {
+      data,
+      error: null,
+      status: 200,
+      message: "Account context fetched successfully.",
+    };
+  } catch (error: any) {
+    return buildResponseError<AccountContextResponse>(error);
+  }
+};
+
+export const renewPropertyCheckout = async (payload: {
+  property_id: string;
+  plan_code: PropertyPlanCode;
+}): Promise<Response<PropertyCheckoutResult>> => {
+  try {
+    const { data, status } = await sharedBackend.post<PropertyCheckoutResult>(
+      "/property-checkout-sessions/renew",
+      payload,
+    );
+    return {
+      data,
+      error: null,
+      status,
+      message: data.mode === "payment" ? "Renewal created. Continue to payment." : "Plan renewed.",
+    };
+  } catch (error: any) {
+    return buildResponseError<PropertyCheckoutResult>(error);
   }
 };

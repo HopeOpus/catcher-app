@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { getClerkToken, refreshClerkToken } from '@/lib/auth-bridge';
+import { ACTIVE_ACCOUNT_HEADER, getActiveAccountKey } from '@/lib/active-account';
 
 const DEFAULT_SHARED_BACKEND_URL = 'https://www.catchersecurities.com';
 
@@ -28,6 +29,8 @@ function createAuthedClient(baseURL: string) {
       if (token) {
         config.headers['Authorization'] = `Bearer ${token}`;
       }
+
+      config.headers[ACTIVE_ACCOUNT_HEADER] = getActiveAccountKey();
 
       return config;
     },

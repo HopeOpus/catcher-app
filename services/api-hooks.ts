@@ -4,6 +4,10 @@ import { useSession } from "@/contexts/session-context";
 import { useAuth } from "@clerk/expo";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  renewPropertyCheckout,
+  createStolenReport,
+  getAccountContext,
+  getStolenReports,
   archiveNotification,
   deleteProperty,
   getBillingReceipts,
@@ -53,6 +57,8 @@ export const QUERY_KEYS = {
   updateProperty: "updateProperty",
   deleteProperty: "deleteProperty",
   transferWalletCredits: "transferWalletCredits",
+  getStolenReports: "getStolenReports",
+  getAccountContext: "getAccountContext",
 } as const;
 
 export const useGetCurrentUser = () => {
@@ -189,6 +195,7 @@ export const useGetProperty = (id: string) => {
   return useQuery({
     queryKey: [QUERY_KEYS.getProperty, id],
     queryFn: () => getProperty(id),
+    enabled: Boolean(id),
   });
 };
 
@@ -360,6 +367,50 @@ export const useMarkAllNotificationsRead = () => {
     mutationFn: markAllNotificationsRead,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getNotifications] });
+    },
+  });
+};
+
+export const useGetStolenReports = (params?: { propertyId?: string }) => {
+  const { user, isLoading } = useSession();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getStolenReports, params?.propertyId ?? "all"],
+    queryFn: () => getStolenReports(params),
+    enabled: !isLoading && Boolean(user?.id),
+  });
+};
+
+export const useCreateStolenReport = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: createStolenReport,
+    onSuccess: (result) => {
+      if (result.error) return;
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getStolenReports] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperties] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getProperty] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getItemsAnalytics] });
+    },
+  });
+};
+
+export const useGetAccountContext = () => {
+  const { user, isLoading } = useSession();
+  return useQuery({
+    queryKey: [QUERY_KEYS.getAccountContext],
+    queryFn: getAccountContext,
+    staleTime: 1000 * 60,
+    enabled: !isLoading && Boolean(user?.id),
+  });
+};
+
+export const useRenewPropertyCheckout = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: renewPropertyCheckout,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getPropertyCoverages] });
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCoverage] });
     },
   });
 };
