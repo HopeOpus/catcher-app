@@ -19,7 +19,7 @@
       },
       "edgeToEdgeEnabled": true,
       "permissions": [],
-      "package": "com.catcherapp",
+      "package": "com.catcher.app",
       "blockedPermissions": [
         "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS",
