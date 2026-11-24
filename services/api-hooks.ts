@@ -33,6 +33,7 @@ import {
   updateProperty,
   updateSharedProfile,
   verifyPropertyCheckout,
+  emailPropertyCertificate,
 } from "./api";
 
 export const QUERY_KEYS = {
@@ -413,4 +414,8 @@ export const useRenewPropertyCheckout = () => {
       queryClient.invalidateQueries({ queryKey: [QUERY_KEYS.getCoverage] });
     },
   });
+};
+
+export const useEmailPropertyCertificate = () => {
+  return useMutation({ mutationFn: emailPropertyCertificate });
 };

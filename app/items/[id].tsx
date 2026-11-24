@@ -3,7 +3,8 @@ import { Alert, FlatList, Pressable, useWindowDimensions, View } from 'react-nat
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { CreditCard, PackageX, ReceiptText, ShieldAlert, Siren, Trash2 } from 'lucide-react-native';
+import { CreditCard, Mail, PackageX, ReceiptText, ShieldAlert, Siren, Trash2 } from 'lucide-react-native';
+import { PropertyQrCard } from '@/components/property/PropertyQrCard';
 import { propertyTypeIcon } from '@/components/property/PropertyThumb';
 import {
   Badge,
@@ -21,6 +22,7 @@ import {
 } from '@/components/ui';
 import {
   useDeleteProperty,
+  useEmailPropertyCertificate,
   useGetBillingReceipts,
   useGetProperty,
   useGetPropertyCoverages,
@@ -87,6 +89,7 @@ export default function PropertyDetailScreen() {
   const receiptsQuery = useGetBillingReceipts({ propertyId: id, limit: 5 });
   const reportsQuery = useGetStolenReports({ propertyId: id });
   const deleteProperty = useDeleteProperty();
+  const emailCertificate = useEmailPropertyCertificate();
 
   const property = propertyQuery.data?.data;
   const coverages = useMemo(() => coveragesQuery.data?.data ?? [], [coveragesQuery.data]);
@@ -100,6 +103,12 @@ export default function PropertyDetailScreen() {
     coveragesQuery.refetch();
     receiptsQuery.refetch();
     reportsQuery.refetch();
+  };
+
+  const sendCertificate = async () => {
+    if (!property) return;
+    const result = await emailCertificate.mutateAsync(property.id);
+    Alert.alert(result.error ? "Couldn't send certificate" : 'Certificate sent', result.message);
   };
 
   const confirmDelete = () => {
@@ -249,6 +258,34 @@ export default function PropertyDetailScreen() {
               {property.description}
             </Text>
           </Card>
+        ) : null}
+
+        {property.verification_slug ? (
+          <>
+            <SectionHeader title="QR code" />
+            <PropertyQrCard key={property.verification_slug} slug={property.verification_slug} propertyName={property.name} />
+          </>
+        ) : null}
+
+        {property.certificate_available ? (
+          <>
+            <SectionHeader title="Certificate" />
+            <Card>
+              <Text variant="callout" tone="muted">
+                Your Global Digital Identity Certificate is a PDF with this property’s details and QR code.
+              </Text>
+              <View className="mt-4">
+                <Button
+                  label="Email my certificate"
+                  icon={Mail}
+                  variant="secondary"
+                  fullWidth
+                  loading={emailCertificate.isPending}
+                  onPress={sendCertificate}
+                />
+              </View>
+            </Card>
+          </>
         ) : null}
 
         <SectionHeader title="Payment history" />

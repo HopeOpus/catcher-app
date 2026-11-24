@@ -43,6 +43,9 @@ export type PropertyRecord = {
   photo_url: string | null;
   photo_urls: string[];
   property_photos: PropertyPhotoRecord[];
+  /** Identifies the public verification page its QR code opens. Null when inactive; absent on older backends. */
+  verification_slug?: string | null;
+  certificate_available?: boolean;
   created_at: string;
   updated_at: string;
 };

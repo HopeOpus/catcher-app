@@ -136,6 +136,18 @@ export const getProperty = async (id: string): Promise<Response<PropertyRecord>>
   }
 };
 
+export const emailPropertyCertificate = async (id: string): Promise<Response<{ email: string }>> => {
+  try {
+    const { data } = await sharedBackend.post<{ email: string }>(
+      `/properties/${encodeURIComponent(id)}/certificate`,
+    );
+
+    return { data, error: null, status: 200, message: `Certificate sent to ${data.email}.` };
+  } catch (error: any) {
+    return buildResponseError<{ email: string }>(error);
+  }
+};
+
 export const updateProperty = async (
   id: string,
   propertyData: PropertyWritePayload,
